@@ -6,8 +6,8 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/_Project/Scenes/Scene_0_Calibracion.unity
+    guid: 85ff07ef6d8995648b8c55460d626076
   - enabled: 1
     path: Assets/_Project/Scenes/Scene_1_BosqueVR.unity
     guid: 4a6b93b376ca8a740a143fc6ae2bacbf

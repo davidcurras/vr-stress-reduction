@@ -1,16 +1,85 @@
+using System.Collections;
 using UnityEngine;
 
 public class AudioManager : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    [Header("Audio Sources")]
+    [SerializeField] private AudioSource ambientLoopSource;
+    [SerializeField] private AudioSource spatialBirdsSource;
+
+    [Header("Fade Settings")]
+    [SerializeField] private float fadeOutDuration = 2.0f;
+
+    private float _initialAmbientVolume;
+    private float _initialSpatialVolume;
+    private Coroutine _fadeRoutine;
+
+    private void Awake()
     {
-        
+        if (ambientLoopSource != null)
+        {
+            _initialAmbientVolume = ambientLoopSource.volume;
+            ambientLoopSource.loop = true;
+        }
+
+        if (spatialBirdsSource != null)
+        {
+            _initialSpatialVolume = spatialBirdsSource.volume;
+            spatialBirdsSource.spatialBlend = 1.0f;
+            spatialBirdsSource.loop = true;
+        }
     }
 
-    // Update is called once per frame
-    void Update()
+    public void StartSessionAudio()
     {
-        
+        if (_fadeRoutine != null)
+        {
+            StopCoroutine(_fadeRoutine);
+        }
+
+        if (ambientLoopSource != null)
+        {
+            ambientLoopSource.volume = _initialAmbientVolume;
+            if (!ambientLoopSource.isPlaying) ambientLoopSource.Play();
+        }
+
+        if (spatialBirdsSource != null)
+        {
+            spatialBirdsSource.volume = _initialSpatialVolume;
+            if (!spatialBirdsSource.isPlaying) spatialBirdsSource.Play();
+        }
+    }
+
+    public void FadeOutAndStop()
+    {
+        if (_fadeRoutine != null)
+        {
+            StopCoroutine(_fadeRoutine);
+        }
+        _fadeRoutine = StartCoroutine(FadeOutRoutine());
+    }
+
+    private IEnumerator FadeOutRoutine()
+    {
+        float timer = 0f;
+        float startAmbient = ambientLoopSource != null ? ambientLoopSource.volume : 0f;
+        float startSpatial = spatialBirdsSource != null ? spatialBirdsSource.volume : 0f;
+
+        while (timer < fadeOutDuration)
+        {
+            timer += Time.deltaTime;
+            float t = Mathf.Clamp01(timer / fadeOutDuration);
+
+            if (ambientLoopSource != null)
+                ambientLoopSource.volume = Mathf.Lerp(startAmbient, 0f, t);
+
+            if (spatialBirdsSource != null)
+                spatialBirdsSource.volume = Mathf.Lerp(startSpatial, 0f, t);
+
+            yield return null;
+        }
+
+        if (ambientLoopSource != null) ambientLoopSource.Stop();
+        if (spatialBirdsSource != null) spatialBirdsSource.Stop();
     }
 }
