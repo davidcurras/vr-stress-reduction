@@ -112,3 +112,9 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# OS & IDE local metadata (non-project files)
+.DS_Store
+._*
+Thumbs.db
+.idea/
