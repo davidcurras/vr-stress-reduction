@@ -13,6 +13,9 @@ public class BreathingController : MonoBehaviour
     [SerializeField] private float maxScale = 1.5f;
     [SerializeField] private float visibilityFadeDuration = 3.0f;
 
+    // Expone la duración de ciclo configurada (solo lectura) para que los registros reflejen el parámetro real.
+    public float CycleDurationSeconds => cycleDurationSeconds;
+
     public event Action<string> OnBreathPhaseChanged;
 
     private Coroutine _breathingRoutine;

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEngine;
@@ -14,7 +15,7 @@ public class DataLogger : MonoBehaviour
 
     private void Awake()
     {
-        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
         string fileName = $"SessionLog_{participantId}_{conditionGroup}_{timestamp}.csv";
         _filePath = Path.Combine(Application.persistentDataPath, fileName);
 
@@ -25,10 +26,30 @@ public class DataLogger : MonoBehaviour
 
     public void LogEvent(string eventName, string details = "")
     {
+        // Usa CultureInfo.InvariantCulture para garantizar punto decimal en CSV sin depender del locale del sistema (ej. es-AR).
         float elapsed = Time.realtimeSinceStartup - _sessionStartRealtime;
-        string utcNow = DateTime.UtcNow.ToString("o");
-        string safeDetails = details.Replace(",", ";").Replace("\n", " ");
-        _csvBuilder.AppendLine($"{elapsed:F3},{utcNow},{eventName},{safeDetails}");
+        string elapsedFormatted = elapsed.ToString("F3", CultureInfo.InvariantCulture);
+        string utcNow = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        string safeEventName = EscapeCsvField(eventName);
+        string safeDetails = EscapeCsvField(details);
+        _csvBuilder.AppendLine($"{elapsedFormatted},{utcNow},{safeEventName},{safeDetails}");
+    }
+
+    // Normaliza saltos de línea a espacios y aplica escapado RFC 4180 cuando el campo contiene comas o comillas.
+    private static string EscapeCsvField(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        string sanitized = value.Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ");
+        if (sanitized.Contains(",") || sanitized.Contains("\""))
+        {
+            return $"\"{sanitized.Replace("\"", "\"\"")}\"";
+        }
+
+        return sanitized;
     }
 
     public void FlushToDisk()
