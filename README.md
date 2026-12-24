@@ -10,11 +10,18 @@ El objetivo a mediano plazo es soportar experimentos controlados, medibles y rep
 
 ## Estado actual del proyecto
 
-El repositorio se encuentra en fase **Pre-Alpha (prototipo técnico estabilizado en Unity `6000.7.1f1`)**, con compilación limpia, pruebas funcionales de núcleo verificadas y **build WebGL local operativo** en navegador.
+El repositorio se encuentra en fase **Pre-Alpha (prototipo técnico estabilizado en Unity `6000.7.1f1` con soporte WebXR y publicación manual en GitHub Pages)**.
 
 **Implementado y verificado actualmente:**
-- Migración completa a **Unity `6000.7.1f1`** con compilación C# libre de errores y advertencias.
-- Flujo de dos escenas (`Scene_0_Calibracion` → `Scene_1_BosqueVR`) validado en Editor y en build WebGL local.
+- Migración completa a **Unity `6000.7.1f1`** con compilación C# limpia (`0` errores).
+- **Soporte WebXR y publicación en GitHub Pages (`docs/`):**
+  - Integración de **Unity WebXR Export** (`com.de-panther.webxr` `0.25.0` vía OpenUPM) junto con compatibilidad Emscripten 4 / Unity 6.7 (`WebXREmscripten4Compat.jspre`).
+  - Inicio siempre en modo **Web Desktop no inmersivo**; botón discreto **«Entrar en VR»** en pantalla únicamente cuando el navegador y el dispositivo soportan sesiones WebXR `immersive-vr`.
+  - Transición limpia entre Web Desktop y WebXR en posición sentada (`local` reference space, sin locomoción artificial), permitiendo entrar y salir de VR repetidamente sin recargar la página y sin duplicar cámaras, `SessionManager` ni `DataLogger`.
+  - Accesibilidad en modo inmersivo WebXR tanto del botón **«Comenzar»** (conmutado dinámicamente a World Space con collider en `Scene_0_Calibracion`) como del botón **«Salir de VR»** (World Space visible únicamente en VR) mediante puntero láser de los mandos (`WebXRControllerPointer`).
+  - Plantilla WebGL dedicada (`Assets/WebGLTemplates/WebXRPages/`) con rutas relativas, build sin compresión compatible con GitHub Pages (sin encabezados HTTP personalizados) y `docs/.nojekyll`.
+  - Acción de un clic en Unity Editor: **`Project > Build Web for GitHub Pages`**.
+- Flujo de dos escenas (`Scene_0_Calibracion` → `Scene_1_BosqueVR`) validado en Editor, en build WebGL local sobre HTTP plano y en pruebas de emulación WebXR.
 - Orquestación secuencial de sesión de 5 minutos por defecto (`60 s` adaptación → `180 s` respiración guiada → `60 s` relajación libre) en `SessionManager`, sincronizada mediante reloj en tiempo real (`WaitForSecondsRealtime`).
 - Guía visual de respiración lenta a `0.1 Hz` (ciclo cosenoidal de `10 s`) en `BreathingController`, basada en tiempo real monotónico y con transición de cierre sin saltos de escala.
 - Registro de eventos experimentales a CSV en `DataLogger` con:
@@ -23,17 +30,17 @@ El repositorio se encuentra en fase **Pre-Alpha (prototipo técnico estabilizado
   - Guardado al pausar la aplicación (`OnApplicationPause`) y bandera de datos pendientes para evitar sobrescrituras redundantes.
   - Registro automático de fases respiratorias (`BreathPhase`: `Inhale` / `Exhale`) suscrito desde `SessionManager`.
 - Entorno preliminar *graybox* de bosque (`Plane` + 16 instancias de `Tree.prefab`) con `Mobile_RPAsset` ajustado para VR móvil y WebGL (`MSAA 4x`, `HDR Off`, `RenderScale 1.0`).
-- Alternancia de cámara VR / No-VR en `WebCameraFallback` (asegurando tag `MainCamera` en modo fallback).
-- OpenXR Android con `Meta Quest Support`, `Oculus Touch`, `Meta Quest Touch Plus` y `Foveated Rendering` habilitados.
+- OpenXR Android preservado intacto (`Meta Quest Support`, `Oculus Touch`, `Meta Quest Touch Plus` y `Foveated Rendering`) para futuras compilaciones nativas de Meta Quest 3.
 - Telemetría de Unity Analytics desactivada (`submitAnalytics: 0`) y dependencias sin uso depuradas.
 
 **Pendiente para etapas posteriores (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)):**
-- Interacción VR operativa en `Scene_0_Calibracion` (migración a `XROrigin` + `XR Interaction Toolkit` + UI en World Space).
-- Revisión de postura/altura en `XRRig` (`Scene_0` y `Scene_1`) y calibración real previa a la sesión.
+- Validación en hardware real con **Meta Quest 3 Browser** (WebXR) y compilación APK nativa (Android OpenXR).
+- Interacción VR nativa en `Scene_0_Calibracion` para builds Android OpenXR (migración a `XROrigin` + `XR Interaction Toolkit` + UI World Space nativa).
+- Revisión de postura/altura en `XRRig` para builds nativos Android y calibración real previa a la sesión.
 - Clips de audio, asignación de `AudioSource` en escena y espacialización binaural HRTF.
 - Cierre visual *fade-to-black* estereoscópico.
 - Gestión en runtime de participantes, condiciones y protocolos configurables sin recompilar.
-- Integración WebXR, backends hápticos (Quest Touch Plus, bHaptics, OWO) y sincronización con sensores fisiológicos externos.
+- Backends hápticos (Quest Touch Plus, bHaptics, OWO) y sincronización con sensores fisiológicos externos.
 
 ---
 
@@ -68,7 +75,10 @@ flowchart LR
 - **`AudioManager.cs`:** Gestiona inicio y *fade-out* de `ambientLoopSource` y `spatialBirdsSource`, emitiendo advertencias explícitas si falta asignar fuentes o clips en la escena.
 - **`DataLogger.cs`:** Registra eventos en memoria con `CultureInfo.InvariantCulture` y escapado RFC 4180, sanitiza nombres de archivo para compatibilidad Windows/macOS/Android y vuelca el CSV en `Application.persistentDataPath` al completar, pausar (`OnApplicationPause`) o cerrar.
 - **`CalibrationStart.cs`:** Carga `Scene_1_BosqueVR` desde el botón de inicio en `Scene_0_Calibracion`.
-- **`WebCameraFallback.cs`:** Alterna entre `xrOriginObject` y `fallbackCamera` según `XRSettings.isDeviceActive`, asegurando el tag `MainCamera` en modo fallback.
+- **`WebCameraFallback.cs`:** En builds nativos/Editor alterna entre `xrOriginObject` y `fallbackCamera` según `XRSettings.isDeviceActive`, asegurando el tag `MainCamera` en modo fallback. En builds WebGL mantiene unificado `XRRig` (desactivando `fallbackCamera`) para que WebXR reutilice siempre una única cámara y un único `AudioListener`.
+- **`WebXR/WebXRSessionCoordinator.cs`:** Singleton (`[RuntimeInitializeOnLoadMethod(AfterSceneLoad)]` en WebGL) que coordina las transiciones `NORMAL ↔ VR` con `WebXRManager`: conserva posición sentada (`local`) neutralizando `CameraOffset` en WebGL, instancia un único par de controladores `WebXRController` + `WebXRControllerPointer`, conmuta dinámicamente el botón **«Comenzar»** de `Scene_0_Calibracion` entre `ScreenSpaceOverlay` (Desktop) y `WorldSpace` con `BoxCollider` (VR), muestra el botón World Space **«Salir de VR»** exclusivamente dentro de VR, restaura pose/FOV al salir de VR y notifica el estado al DOM mediante `WebXRBridge.jslib`.
+- **`WebXR/WebXRControllerPointer.cs`:** Puntero láser liviano (`LineRenderer` con shader `Sprites/Default`) activo únicamente en modo VR que detecta colisiones contra botones World Space (`Comenzar` y `Salir de VR`) y ejecuta `onClick` al presionar el gatillo (`Trigger`) o botón `A`.
+- **`Editor/GitHubPagesWebGLBuilder.cs`:** Implementa el menú **`Project > Build Web for GitHub Pages`**, que configura automáticamente la plantilla `WebXRPages`, WebGL sin compresión, `WebGL 2 (OpenGLES3)`, `webAssemblyTable = true`, `WebXRSettings` (`local`) y `WebXRLoader` solo en WebGL (sin modificar Android/OpenXR), compila en `docs/`, crea `docs/.nojekyll` y verifica que ningún archivo alcance los `100 MB`.
 
 ---
 
@@ -79,6 +89,7 @@ flowchart LR
 - **XR:**
   - `com.unity.xr.management` `6.0.0`
   - `com.unity.xr.openxr` `1.19.0` (Android: *Meta Quest Support*, *Oculus Touch*, *Meta Quest Touch Plus* y *Foveated Rendering* activos)
+  - `com.de-panther.webxr` `0.25.0` (vía OpenUPM `https://package.openupm.com`, asignado únicamente a WebGL en `XR Plug-in Management`) + shim Emscripten 4 en `Assets/_Project/Plugins/WebGL/WebXREmscripten4Compat.jspre`
   - `com.unity.xr.legacyinputhelpers` `6.0.0` (dependencia transitiva usada actualmente por `CameraOffset` y `TrackedPoseDriver`)
 - **Entrada y UI:** `com.unity.inputsystem` `6.7.0` (*New Input System* únicamente), `com.unity.ugui` `2.7.0` (incluye TextMeshPro).
 - **Utilidades y testing:** `com.unity.timeline` `6.7.0`, `com.unity.test-framework` `1.9.0`, `com.unity.ide.rider` `3.1.2`, `com.unity.ide.visualstudio` `2.0.29`.
@@ -97,19 +108,23 @@ flowchart LR
 ├── Assets/
 │   ├── _Project/
 │   │   ├── Audio/                 # Carpeta reservada para clips ambientales (.gitkeep)
+│   │   ├── Editor/                # GitHubPagesWebGLBuilder.cs (menú 1-clic) + .asmdef
 │   │   ├── Materials/             # Grass.mat, TreeLeaves.mat, TreeTrunk.mat
+│   │   ├── Plugins/WebGL/         # WebXRBridge.jslib y WebXREmscripten4Compat.jspre
 │   │   ├── Prefabs/               # Tree.prefab
 │   │   ├── Scenes/
 │   │   │   ├── Scene_0_Calibracion.unity
 │   │   │   └── Scene_1_BosqueVR.unity
-│   │   └── Scripts/               # Los 6 scripts C# activos del proyecto
+│   │   └── Scripts/               # Scripts C# del protocolo + subcarpeta WebXR/
 │   ├── Settings/                  # Perfiles URP (Mobile / PC) y Volume Profiles
 │   ├── TextMesh Pro/              # Recursos esenciales de TMP (fuentes/sprites en LFS)
-│   └── XR/                        # Configuración de XR Plug-in Management y OpenXR
+│   ├── WebGLTemplates/WebXRPages/ # Plantilla HTML/CSS responsiva para GitHub Pages + WebXR
+│   └── XR/                        # XR Plug-in Management, OpenXR (Android) y WebXR (WebGL)
+├── docs/                          # Build WebGL/WebXR estático listo para GitHub Pages (+ .nojekyll)
 ├── Packages/
 │   ├── manifest.json
 │   └── packages-lock.json
-└── ProjectSettings/               # Configuración de Unity, Android, Graphics y Quality
+└── ProjectSettings/               # Configuración de Unity, Android, WebGL, Graphics y Quality
 ```
 
 ---
@@ -138,24 +153,83 @@ flowchart LR
 3. Sin visor XR conectado, `WebCameraFallback` activará la cámara de respaldo. Hacer clic en **"Comenzar"** para cargar `Scene_1_BosqueVR`.
 4. En `Scene_1_BosqueVR`, la sesión inicia automáticamente (`autoStartOnPlay = true`) y genera el archivo CSV al finalizar, pausar o detener Play Mode (ver ruta en la consola bajo `[DataLogger] Guardado en: ...`).
 
-### Build WebGL local y prueba en navegador
-1. En Unity: **File > Build Profiles** → seleccionar **Web** → **Switch Platform** → **Build** (por ejemplo hacia `Builds/WebGL`, ya excluido en `.gitignore`).
-2. Debido a que Unity comprime los artefactos WebGL en **Brotli (`.br`)**, serví la carpeta `Builds/WebGL` mediante un servidor HTTP local que envíe `Content-Encoding: br` (o usá **Build and Run** desde Unity Editor) y abrí la URL local en el navegador.
+### Generar y publicar una nueva versión web en GitHub Pages (Windows y macOS)
+
+La publicación en GitHub Pages (`https://davidcurras.github.io/vr-stress-reduction/`) es **100 % manual** (sin CI/CD ni GitHub Actions) a partir de la carpeta raíz `docs/`, sin compresión de servidor y con rutas relativas.
+
+#### Paso 1: Generar el build desde Unity (un solo clic)
+1. Abrir el proyecto en **Unity `6000.7.1f1`** (con el módulo **Web Build Support** instalado).
+2. Realizar y guardar los cambios deseados en escenas o scripts.
+3. En la barra superior del editor, ejecutar:
+   **`Project > Build Web for GitHub Pages`**
+4. Esperar a que finalice el proceso. El comando automáticamente:
+   - Selecciona la plantilla `PROJECT:WebXRPages`, desactiva la compresión WebGL (evitando dependencias de encabezados HTTP en GitHub Pages), fuerza `WebGL 2 (OpenGLES3)` y habilita `webAssemblyTable`.
+   - Mantiene configurado `WebXRSettings` (`local` sentado) y `WebXRLoader` solo en WebGL, sin alterar la configuración OpenXR de Android.
+   - Regenera limpiamente la carpeta `docs/` (incluyendo `docs/index.html`, `docs/Build/*`, `docs/TemplateData/*` y `docs/.nojekyll`).
+   - Verifica en consola que ningún archivo individual supere el límite de `100 MB` de GitHub.
+
+> **Alternativa por línea de comandos (opcional):**
+> - **macOS:**
+>   ```bash
+>   /Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -projectPath . -executeMethod GitHubPagesWebGLBuilder.BuildWebForGitHubPagesBatch
+>   ```
+> - **Windows (PowerShell):**
+>   ```powershell
+>   & "C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe" -batchmode -quit -projectPath . -executeMethod GitHubPagesWebGLBuilder.BuildWebForGitHubPagesBatch
+>   ```
+
+#### Paso 2: Probar localmente antes de publicar (servidor HTTP plano)
+Antes de subir los cambios, probá la carpeta `docs/` con un servidor HTTP convencional (sin encabezados personalizados, igual que GitHub Pages):
+
+- **macOS (Terminal):**
+  ```bash
+  python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+  ```
+- **Windows (PowerShell o CMD):**
+  ```powershell
+  py -m http.server 8000 --bind 127.0.0.1 --directory docs
+  ```
+  *(Si `py` no está disponible, usá `python -m http.server 8000 --bind 127.0.0.1 --directory docs` o `npx http-server docs -p 8000`).*
+
+Abrí `http://127.0.0.1:8000/` en el navegador y verificá que:
+- Carga `Scene_0_Calibracion` sin errores en consola.
+- En escritorio convencional, el botón **«Entrar en VR»** permanece oculto.
+- Al hacer clic en **«Comenzar»**, se carga `Scene_1_BosqueVR` con el bosque y el protocolo activo.
+
+#### Paso 3: Hacer commit y push a GitHub (Windows y macOS)
+Verificá que no haya archivos experimentales/personales en `docs/` y subí tanto el código fuente como el nuevo build:
+
+```bash
+git status
+git add .
+git commit -m "Update web build for GitHub Pages"
+git push origin main
+```
+
+*(Los archivos de `docs/` están excluidos de Git LFS mediante `.gitattributes` y no están ignorados por `.gitignore`, por lo que GitHub Pages los servirá directamente.)*
+
+#### Paso 4: Configuración única de GitHub Pages (primera publicación)
+1. En el repositorio de GitHub (`https://github.com/davidcurras/vr-stress-reduction`), ir a **Settings > Pages**.
+2. En **Build and deployment > Source**, seleccionar **Deploy from a branch**.
+3. Seleccionar rama **`main`** y carpeta **`/docs`**, y hacer clic en **Save**.
+4. Al cabo de 1–3 minutos, la versión publicada quedará disponible en:
+   `https://davidcurras.github.io/vr-stress-reduction/`
+5. Para probar en **Meta Quest 3**, abrir esa URL HTTPS directamente desde **Meta Quest Browser** y pulsar **«Entrar en VR»** (WebXR exige contexto seguro HTTPS, provisto automáticamente por GitHub Pages).
 
 ### Compilación para Meta Quest 3 (Android)
 1. Verificar que el módulo **Android Build Support** esté instalado en Unity `6000.7.1f1`.
 2. Activar Modo Desarrollador en Meta Quest 3 y conectar por USB-C (`adb devices`).
 3. En Unity: **File > Build Profiles** → **Android** → **Switch Platform** → **Build and Run**.
-   > **Nota:** Antes de pruebas reales con usuarios en Quest 3, es necesario resolver la UI World Space / XRI en `Scene_0_Calibracion` y la calibración de altura en `XRRig` (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+   > **Nota:** Antes de pruebas reales con usuarios en builds **nativos Android** de Quest 3, es necesario resolver la UI World Space / XRI nativa en `Scene_0_Calibracion` y la calibración de altura en `XRRig` (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 4. Para extraer los CSV generados en el visor:
    ```bash
    adb pull /sdcard/Android/data/com.UnityTechnologies.com.unity.template.urpblank/files/ ./logs_quest/
    ```
 
 ### Notas multiplataforma
-- **macOS:** Soporta desarrollo, pruebas en fallback, builds WebGL y compilación de APKs Android (con el módulo Android instalado); no soporta Meta Quest Link (PCVR).
-- **Windows:** Además permite pruebas con PCVR/Link; para builds Standalone Windows con OpenXR activo se requiere habilitar al menos un perfil de interacción Standalone (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-- **Web Desktop (WebGL):** Funcional para previsualización del flujo `Scene_0` → `Scene_1`; aún no cuenta con control de rotación de cámara, audio ni descarga directa del CSV desde navegador.
+- **macOS:** Soporta desarrollo, pruebas en fallback, builds WebGL/WebXR para GitHub Pages y compilación de APKs Android (con el módulo Android instalado); no soporta Meta Quest Link (PCVR).
+- **Windows:** Soporta desarrollo, builds WebGL/WebXR para GitHub Pages y además pruebas con PCVR/Link; para builds Standalone Windows con OpenXR activo se requiere habilitar al menos un perfil de interacción Standalone (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **Web Desktop y WebXR (GitHub Pages):** Inicia siempre en modo Web Desktop no inmersivo y muestra **«Entrar en VR»** solo cuando el navegador reporta soporte `immersive-vr`. Dentro de VR, los botones **«Comenzar»** y **«Salir de VR»** se accionan con el puntero de los mandos. En WebGL aún no cuenta con control de rotación de cámara en escritorio, audio ni descarga directa del CSV desde navegador.
 
 ---
 
@@ -182,4 +256,4 @@ ElapsedSeconds,UtcIsoTime,EventName,Details
 
 ## Limitaciones conocidas
 
-Consultá el registro actualizado y priorizado en [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Aunque la base en Unity `6000.7.1f1` y el build WebGL compilan y corren limpiamente, el proyecto **aún no está listo para ensayos piloto en Meta Quest 3 ni para recolección científica definitiva** hasta completar la interacción VR en `Scene_0_Calibracion`, la calibración de altura de `XRRig`, el audio/fade estereoscópico y la gestión configurable de participantes/protocolos.
+Consultá el registro actualizado y priorizado en [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Aunque la base en Unity `6000.7.1f1`, el build WebGL/WebXR en `docs/` y los flujos de emulación WebXR funcionan sin errores, el proyecto **todavía requiere validación en hardware real con Meta Quest 3** (tanto en Meta Quest Browser WebXR como en build nativo Android) y **aún no está listo para recolección científica definitiva** hasta completar el audio, el fade estereoscópico, la gestión configurable de participantes/protocolos y la exportación directa de datos en web si corresponde.

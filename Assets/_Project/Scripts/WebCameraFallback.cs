@@ -11,17 +11,23 @@ public class WebCameraFallback : MonoBehaviour
 
     private void Awake()
     {
-        bool isXrActive = XRSettings.isDeviceActive;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // En WebGL con WebXR Export se mantiene un único XRRig/MainCamera para alternar
+        // entre Web Desktop y WebXR inmersivo sin duplicar cámaras ni AudioListeners.
+        bool useXrRig = true;
+#else
+        bool useXrRig = XRSettings.isDeviceActive;
+#endif
 
         if (xrOriginObject != null)
         {
-            xrOriginObject.SetActive(isXrActive);
+            xrOriginObject.SetActive(useXrRig);
         }
 
         if (fallbackCamera != null)
         {
-            fallbackCamera.gameObject.SetActive(!isXrActive);
-            if (!isXrActive && !fallbackCamera.CompareTag("MainCamera"))
+            fallbackCamera.gameObject.SetActive(!useXrRig);
+            if (!useXrRig && !fallbackCamera.CompareTag("MainCamera"))
             {
                 fallbackCamera.tag = "MainCamera";
             }
@@ -29,7 +35,7 @@ public class WebCameraFallback : MonoBehaviour
             AudioListener fallbackListener = fallbackCamera.GetComponent<AudioListener>();
             if (fallbackListener != null)
             {
-                fallbackListener.enabled = !isXrActive;
+                fallbackListener.enabled = !useXrRig;
             }
         }
     }
