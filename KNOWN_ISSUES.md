@@ -1,10 +1,11 @@
 # Problemas Conocidos y Deuda Técnica Pendiente (`KNOWN_ISSUES.md`)
 
-Este documento registra los problemas técnicos, configuraciones incompletas y limitaciones científicas que **permanecen pendientes** en la rama `upgrade/unity-6.7` (Unity `6000.7.1f1`).
+Este documento registra los problemas técnicos, configuraciones incompletas y limitaciones científicas que **permanecen pendientes** en la rama `feature/webxr-github-pages` (Unity `6000.7.1f1`).
 
 ---
 
 ## Resueltos recientemente (referencia)
+- **Soporte WebXR y build manual para GitHub Pages (`docs/`):** Integración de `com.de-panther.webxr` `0.25.0` (OpenUPM), shim de compatibilidad Emscripten 4 / Unity 6.7 (`WebXREmscripten4Compat.jspre`), botón HTML discreto **«Entrar en VR»** condicionado a soporte WebXR, coordinación sin duplicación de cámara/sesión/logs (`WebXRSessionCoordinator`), interacción con mandos (`WebXRControllerPointer`) para **«Comenzar»** y **«Salir de VR»** en modo inmersivo sentado (`local`), plantilla relativa `WebXRPages` sin compresión + `docs/.nojekyll`, y comando de editor `Project > Build Web for GitHub Pages`. Verificado en navegador sobre HTTP plano (Web Desktop) y mediante emulación WebXR (múltiples ciclos Entrar/Salir sin errores ni recarga).
 - Migración completa a **Unity `6000.7.1f1`** con compilación limpia (`0` errores / `0` advertencias C#) y build WebGL verificado en navegador.
 - Eliminación de 6 paquetes directos sin uso (`com.unity.ai.assistant`, `com.unity.ai.inference`/Sentis, `com.unity.ai.navigation`, `com.unity.collab-proxy`, `com.unity.multiplayer.center`, `com.unity.visualscripting`) y 4 dependencias transitivas — reduciendo las advertencias del build WebGL de **149 a 3** (-98 %) y eliminando `SENTIS_ANALYTICS_ENABLED`.
 - Corrección de formato CSV (`CultureInfo.InvariantCulture`, escapado RFC 4180, sanitización multiplataforma de nombres de archivo, bandera de datos pendientes y guardado en `OnApplicationPause`).
@@ -17,23 +18,24 @@ Este documento registra los problemas técnicos, configuraciones incompletas y l
 
 ## Críticos (Bloqueantes para Meta Quest 3 y pilotos científicos)
 
-1. **`Scene_0_Calibracion` no es operable en VR (Meta Quest 3)**
+1. **Validación pendiente en hardware real Meta Quest 3 (WebXR Browser y build APK nativo)**
+   - **Estado WebXR:** La detección de WebXR, renderizado estereoscópico en espacio `local`, transición repetida Entrar/Salir sin recarga y no duplicación de sesión/cámaras fueron verificados mediante emulación WebXR y tests C#, pero **todavía no se probaron en un visor Meta Quest 3 físico** (ergonomía del botón *Salir de VR*, punteros de mandos Touch Plus y rendimiento real en Meta Quest Browser).
+   - **Estado Android OpenXR nativo:** En la instalación local de Unity `6000.7.1f1` no está instalado el módulo **Android Build Support**, por lo que la compilación APK y ejecución nativa OpenXR `1.19.0` en Quest 3 aún deben validarse.
+
+2. **`Scene_0_Calibracion` no es operable en builds nativos Android OpenXR (Meta Quest 3)**
    - **Ubicación:** `Assets/_Project/Scenes/Scene_0_Calibracion.unity` (`Canvas` con `m_RenderMode: 0`, `GraphicRaycaster`, `EventSystem` sin tracking origin XR).
-   - **Problema:** Un `Canvas` en modo `Screen Space - Overlay` no es utilizable en renderizado estereoscópico VR y no existe `XR Interaction Toolkit` ni raycasters/controladores configurados para presionar el botón `"Comenzar"`.
-   - **Acción futura:** Instalar `com.unity.xr.interaction.toolkit`, migrar el `Canvas` a `World Space` con `TrackedDeviceGraphicRaycaster` y agregar interacción por controladores (o botón físico / gaze). *(Requiere decisión de diseño UX y nueva dependencia).*
+   - **Problema:** En WebXR, `WebXRSessionCoordinator` conmuta el `Canvas` dinámicamente a `World Space` y habilita punteros láser de mandos. Sin embargo, para builds **nativos Android OpenXR**, un `Canvas` en `Screen Space - Overlay` sigue sin ser utilizable en VR y no existe `XR Interaction Toolkit` configurado.
+   - **Acción futura:** Instalar `com.unity.xr.interaction.toolkit`, migrar el `Canvas` a `World Space` con `TrackedDeviceGraphicRaycaster` y agregar interacción por controladores nativos. *(Requiere decisión de diseño UX y nueva dependencia).*
 
-2. **Altura incorrecta de `XRRig` y uso de componentes XR deprecados**
+3. **Altura incorrecta de `XRRig` en builds nativos Android y uso de componentes XR deprecados**
    - **Ubicación:** `Assets/_Project/Scenes/Scene_1_BosqueVR.unity` (`XRRig` en `y = 1.84`), `Assets/_Project/Scenes/Scene_0_Calibracion.unity` (`XRRig` en `y = 0.61`), ambos con `UnityEditor.XR.LegacyInputHelpers.CameraOffset` y `UnityEngine.SpatialTracking.TrackedPoseDriver`.
-   - **Problema:** Con tracking a nivel de suelo (*Floor*), el desplazamiento vertical en `XRRig` se suma a la altura real del participante (~1.2–1.7 m), situando la cámara a ~3.0–3.5 m en `Scene_1_BosqueVR`. Además, `LegacyInputHelpers` está deprecado.
-   - **Acción futura:** Definir si el protocolo es sentado o de pie, migrar a `XROrigin` + `UnityEngine.InputSystem.XR.TrackedPoseDriver` en `y = 0` e implementar calibración real de postura/altura.
+   - **Problema:** En WebXR (`local` reference space), `WebXRSessionCoordinator` neutraliza `LegacyInputHelpers.CameraOffset` para conservar una altura sentada consistente. Sin embargo, en builds nativos Android con tracking a nivel de suelo (*Floor*), el desplazamiento vertical en `XRRig` se suma a la altura real del participante (~1.2–1.7 m), situando la cámara a ~3.0–3.5 m en `Scene_1_BosqueVR`. Además, `LegacyInputHelpers` está deprecado.
+   - **Acción futura:** Definir si el protocolo nativo es sentado o de pie, migrar a `XROrigin` + `UnityEngine.InputSystem.XR.TrackedPoseDriver` en `y = 0` e implementar calibración real de postura/altura.
 
-3. **Identificador de paquete Android y SDK mínimo de plantilla**
+4. **Identificador de paquete Android y SDK mínimo de plantilla**
    - **Ubicación:** `ProjectSettings/ProjectSettings.asset` (`applicationIdentifier.Android: com.UnityTechnologies.com.unity.template.urpblank`, `AndroidMinSdkVersion: 25`, `companyName: DefaultCompany`, `productName: Tesis`).
    - **Problema:** Siguen los identificadores de plantilla URP (cambiar `companyName`/`productName` modifica la ruta `Application.persistentDataPath`) y `AndroidMinSdkVersion: 25` es inferior al recomendado para Meta Quest 3 (API 29/32).
    - **Acción futura:** Acordar identificador institucional definitivo (ej. `ar.edu.uai.vrstressreduction`) y elevar `AndroidMinSdkVersion` antes de desplegar builds de estudio en Quest 3.
-
-4. **Compilación Android / Meta Quest 3 pendiente de verificación en Unity `6000.7.1f1`**
-   - **Estado:** En la instalación local actual de Unity `6000.7.1f1` no está instalado el módulo **Android Build Support**, por lo que la compatibilidad de OpenXR `1.19.0` + `xr.management` `6.0.0` en build APK y en visor Meta Quest 3 físico todavía debe validarse.
 
 ---
 
