@@ -1,8 +1,17 @@
 # Problemas Conocidos y Deuda Técnica Pendiente (`KNOWN_ISSUES.md`)
 
-Este documento registra los problemas técnicos, configuraciones incompletas y limitaciones científicas identificadas en la auditoría inicial del proyecto (`09e6a93`) que **permanecen pendientes** tras la etapa de mantenimiento correctivo no invasivo.
+Este documento registra los problemas técnicos, configuraciones incompletas y limitaciones científicas que **permanecen pendientes** en la rama `upgrade/unity-6.7` (Unity `6000.7.1f1`).
 
-> **Nota:** Estos elementos quedaron fuera de la etapa de mantenimiento no invasivo porque requieren cambios en escenas, prefabs, `ProjectSettings`, dependencias, arquitectura o eliminación de archivos.
+---
+
+## Resueltos recientemente (referencia)
+- Migración completa a **Unity `6000.7.1f1`** con compilación limpia (`0` errores / `0` advertencias C#) y build WebGL verificado en navegador.
+- Eliminación de 6 paquetes directos sin uso (`com.unity.ai.assistant`, `com.unity.ai.inference`/Sentis, `com.unity.ai.navigation`, `com.unity.collab-proxy`, `com.unity.multiplayer.center`, `com.unity.visualscripting`) y 4 dependencias transitivas — reduciendo las advertencias del build WebGL de **149 a 3** (-98 %) y eliminando `SENTIS_ANALYTICS_ENABLED`.
+- Corrección de formato CSV (`CultureInfo.InvariantCulture`, escapado RFC 4180, sanitización multiplataforma de nombres de archivo, bandera de datos pendientes y guardado en `OnApplicationPause`).
+- Sincronización en tiempo real (`WaitForSecondsRealtime` + `Time.realtimeSinceStartup`) entre `SessionManager`, `BreathingController` y `DataLogger`, registro de eventos `BreathPhase`, eliminación del salto de escala al finalizar la guía respiratoria y guarda segura de `EndGuidedBreathing()` en estado inactivo.
+- Advertencias explícitas en `AudioManager` y `SessionManager` ante referencias nulas o clips faltantes, y asignación de tag `MainCamera` en `WebCameraFallback`.
+- Optimización de `Mobile_RPAsset` (`MSAA 4x`, `HDR Off`, `RenderScale 1.0`) y activación de `MetaQuestTouchPlusControllerProfile` y `FoveatedRenderingFeature` en OpenXR Android.
+- Limpieza de archivos residuales sin uso (`SceneTransition.cs`, `save.unity`, `SampleScene.unity`, `Readme.asset`, `TutorialInfo/`), restauración de `Assets/_Project/Audio/.gitkeep`, limpieza de 5 sub-objetos rotos en `DefaultVolumeProfile.asset`, corrección del pragma deprecado en `TMP_SDF-Mobile.shader` y desactivación de `submitAnalytics`.
 
 ---
 
@@ -11,89 +20,70 @@ Este documento registra los problemas técnicos, configuraciones incompletas y l
 1. **`Scene_0_Calibracion` no es operable en VR (Meta Quest 3)**
    - **Ubicación:** `Assets/_Project/Scenes/Scene_0_Calibracion.unity` (`Canvas` con `m_RenderMode: 0`, `GraphicRaycaster`, `EventSystem` sin tracking origin XR).
    - **Problema:** Un `Canvas` en modo `Screen Space - Overlay` no es utilizable en renderizado estereoscópico VR y no existe `XR Interaction Toolkit` ni raycasters/controladores configurados para presionar el botón `"Comenzar"`.
-   - **Acción futura:** Instalar `com.unity.xr.interaction.toolkit`, migrar el `Canvas` a `World Space` con `TrackedDeviceGraphicRaycaster` y agregar interacción por controladores (o botón físico / gaze).
+   - **Acción futura:** Instalar `com.unity.xr.interaction.toolkit`, migrar el `Canvas` a `World Space` con `TrackedDeviceGraphicRaycaster` y agregar interacción por controladores (o botón físico / gaze). *(Requiere decisión de diseño UX y nueva dependencia).*
 
 2. **Altura incorrecta de `XRRig` y uso de componentes XR deprecados**
    - **Ubicación:** `Assets/_Project/Scenes/Scene_1_BosqueVR.unity` (`XRRig` en `y = 1.84`), `Assets/_Project/Scenes/Scene_0_Calibracion.unity` (`XRRig` en `y = 0.61`), ambos con `UnityEditor.XR.LegacyInputHelpers.CameraOffset` y `UnityEngine.SpatialTracking.TrackedPoseDriver`.
    - **Problema:** Con tracking a nivel de suelo (*Floor*), el desplazamiento vertical en `XRRig` se suma a la altura real del participante (~1.2–1.7 m), situando la cámara a ~3.0–3.5 m en `Scene_1_BosqueVR`. Además, `LegacyInputHelpers` está deprecado.
-   - **Acción futura:** Migrar a `XROrigin` + `UnityEngine.InputSystem.XR.TrackedPoseDriver` en `y = 0` e implementar calibración real de postura/altura.
+   - **Acción futura:** Definir si el protocolo es sentado o de pie, migrar a `XROrigin` + `UnityEngine.InputSystem.XR.TrackedPoseDriver` en `y = 0` e implementar calibración real de postura/altura.
 
-3. **Riesgo de pérdida total de datos ante cierre abrupto en Android / Quest 3 y WebGL**
-   - **Ubicación:** `Assets/_Project/Scripts/DataLogger.cs` (`FlushToDisk`, `OnApplicationQuit`, `OnDestroy`).
-   - **Problema:** Los eventos se acumulan en memoria (`StringBuilder`) y solo se escriben al finalizar la sesión o en `OnApplicationQuit`/`OnDestroy`. En Android/Horizon OS, `OnApplicationQuit` no está garantizado y falta `OnApplicationPause(bool)`. En WebGL, escribir en `Application.persistentDataPath` no ofrece descarga directa. Además, `FlushToDisk()` puede ejecutarse múltiples veces sobrescribiendo el archivo.
-   - **Acción futura:** Implementar escritura incremental (*append* o flush periódico + `OnApplicationPause(true)`) y mecanismo de exportación explícito.
+3. **Identificador de paquete Android y SDK mínimo de plantilla**
+   - **Ubicación:** `ProjectSettings/ProjectSettings.asset` (`applicationIdentifier.Android: com.UnityTechnologies.com.unity.template.urpblank`, `AndroidMinSdkVersion: 25`, `companyName: DefaultCompany`, `productName: Tesis`).
+   - **Problema:** Siguen los identificadores de plantilla URP (cambiar `companyName`/`productName` modifica la ruta `Application.persistentDataPath`) y `AndroidMinSdkVersion: 25` es inferior al recomendado para Meta Quest 3 (API 29/32).
+   - **Acción futura:** Acordar identificador institucional definitivo (ej. `ar.edu.uai.vrstressreduction`) y elevar `AndroidMinSdkVersion` antes de desplegar builds de estudio en Quest 3.
 
-4. **Identificador de paquete Android y SDK mínimo de plantilla**
-   - **Ubicación:** `ProjectSettings/ProjectSettings.asset` (`applicationIdentifier.Android: com.UnityTechnologies.com.unity.template.urpblank`, `AndroidMinSdkVersion: 25`, `companyName: DefaultCompany`).
-   - **Acción futura:** Asignar un identificador institucional propio y elevar `AndroidMinSdkVersion` a API 29/32 según requisitos de Meta Quest 3.
+4. **Compilación Android / Meta Quest 3 pendiente de verificación en Unity `6000.7.1f1`**
+   - **Estado:** En la instalación local actual de Unity `6000.7.1f1` no está instalado el módulo **Android Build Support**, por lo que la compatibilidad de OpenXR `1.19.0` + `xr.management` `6.0.0` en build APK y en visor Meta Quest 3 físico todavía debe validarse.
 
 ---
 
-## Altos (Calidad visual VR, sincronización y rigor científico)
+## Altos (Audio, cierre visual, persistencia y rigor científico)
 
 5. **Audio inoperante (referencias nulas y sin archivos de audio)**
-   - **Ubicación:** `Assets/_Project/Scenes/Scene_1_BosqueVR.unity` (`AudioManager.ambientLoopSource` y `spatialBirdsSource` en `null`); `Assets/_Project/Audio.meta` huérfano sin carpeta ni clips; `ProjectSettings/AudioManager.asset` sin `m_SpatializerPlugin`.
-   - **Problema:** La experiencia se ejecuta en silencio y falla silenciosamente sin advertencia en consola.
-   - **Acción futura:** Crear carpeta de audio con clips licenciados, asignar `AudioSource`s, agregar advertencias ante configuración faltante y evaluar un spatializer HRTF (ej. Meta XR Audio SDK).
+   - **Ubicación:** `Assets/_Project/Scenes/Scene_1_BosqueVR.unity` (`AudioManager.ambientLoopSource` y `spatialBirdsSource` en `null`); `Assets/_Project/Audio/` contiene solo `.gitkeep`; `ProjectSettings/AudioManager.asset` sin `m_SpatializerPlugin`.
+   - **Acción futura:** Incorporar clips ambientales con licencia documentada, asignar los `AudioSource` en escena y configurar un spatializer HRTF (ej. Meta XR Audio SDK).
 
 6. **Transición *fade-to-black* inoperante y no apta para VR**
    - **Ubicación:** `Assets/_Project/Scenes/Scene_1_BosqueVR.unity` (`SessionManager.fadeToBlackGroup` en `null`); `Assets/_Project/Scripts/SessionManager.cs` (`FadeToBlackRoutine`).
-   - **Problema:** No existe `CanvasGroup` en la escena y, en VR, el oscurecimiento debe hacerse mediante un quad/esfera estereoscópica frente a la cámara o Render Feature en URP, acompañado de carga asíncrona (`LoadSceneAsync`).
+   - **Acción futura:** Implementar un oscurecimiento estereoscópico VR (quad/esfera frente a la cámara o URP Render Feature) y carga asíncrona (`SceneManager.LoadSceneAsync`).
 
-7. **Eventos de respiración no registrados y defectos de transición en `BreathingController`**
+7. **Persistencia incremental y descarga de CSV en WebGL**
+   - **Ubicación:** `Assets/_Project/Scripts/DataLogger.cs`.
+   - **Problema:** Aunque ahora guarda en `OnApplicationPause(true)`, los eventos siguen acumulándose en `StringBuilder` y reescribiéndose completos en disco; ante un fallo de batería o crash severo se pierden los eventos desde el último flush. En WebGL, `Application.persistentDataPath` escribe en el sistema de archivos en memoria de Emscripten y no dispara descarga directa para el investigador.
+   - **Acción futura:** Incorporar escritura incremental (*append* o flush periódico) y exportación vía descarga del navegador si se requiere recolectar datos desde WebGL.
+
+8. **Separación lógica/visual y simetría fija en `BreathingController`**
    - **Ubicación:** `Assets/_Project/Scripts/BreathingController.cs` y `Assets/_Project/Scenes/Scene_1_BosqueVR.unity`.
-   - **Problemas:**
-     - `OnBreathPhaseChanged` no tiene ningún suscriptor, por lo que `DataLogger` no registra inhalaciones/exhalaciones.
-     - `BreathingController` se auto-desactiva en `Awake()` (`breathingGuideTransform` apunta a su propio GameObject `Sphere`), lo cual es frágil ante llamadas en estado inactivo.
-     - El fade inicial de 3 s corre en paralelo con el primer ciclo de inhalación (distorsionando el inicio) y al finalizar (`FadeVisibilityRoutine` con `!_isRunning`) la escala salta abruptamente al punto medio antes de desvanecerse.
-     - El ciclo está fijado a simetría 50/50 y acumula `Time.deltaTime`.
+   - **Problema:** `BreathingController` está adjunto al mismo GameObject (`Sphere`) que desactiva en `Awake()`, el fade inicial de 3 s corre simultáneamente con la primera inhalación y la relación inhalación/exhalación es fija 50/50.
+   - **Acción futura:** Separar el controlador lógico del objeto visual en la jerarquía de escena, coordinar el inicio del primer ciclo tras el fade-in y soportar ratios configurables + señal continua (`0..1`) para sincronización háptica.
 
-8. **Desacople de relojes entre protocolo y logger**
-   - **Ubicación:** `Assets/_Project/Scripts/SessionManager.cs` (`WaitForSeconds`) vs `Assets/_Project/Scripts/DataLogger.cs` (`Time.realtimeSinceStartup` y `DateTime.UtcNow`).
-   - **Problema:** Pausas del visor o caídas severas de frame rate desalinean la duración lógica del protocolo respecto al tiempo real registrado y a sensores fisiológicos externos.
-
-9. **Configuración gráfica y OpenXR subóptima para Meta Quest 3**
-   - **Ubicación:** `Assets/Settings/Mobile_RPAsset.asset` (`m_MSAA: 1`, `m_SupportsHDR: 1`, `m_RenderScale: 0.8`), `Assets/XR/Settings/OpenXRPackageSettings.asset` (`MetaQuestTouchPlusControllerProfile Android` y `FoveatedRenderingFeature Android` deshabilitados), cámaras VR con `near clip plane: 0.01`.
-   - **Acción futura:** Activar MSAA 4x, desactivar HDR en Mobile URP, llevar `RenderScale` a `1.0`, habilitar Touch Plus y Foveated Rendering, y ajustar `near clip plane` a `0.05`–`0.1`.
-
-10. **Falta de gestión de participantes, protocolos, háptica y sensores externos**
-    - **Ubicación:** `DataLogger.cs` (`participantId = "P001"`, `conditionGroup = "AulaA_VR"` fijos en escena).
-    - **Problema:** No es posible cambiar participante o condición (`Control` vs `Háptica`) sin editar/recompilar, ni existe capa háptica (`IHapticBackend` para Quest/bHaptics/OWO), ni manifest de reproducibilidad, ni registro de telemetría de confusión (FPS, drops, HMD unmounted), ni salida de marcadores (LSL / UDP-OSC) para sensores fisiológicos.
+9. **Falta de gestión de participantes, protocolos, WebXR, háptica y sensores externos**
+   - **Ubicación:** `DataLogger.cs` (`participantId = "P001"`, `conditionGroup = "AulaA_VR"` fijos en escena).
+   - **Acción futura:** Implementar `ExperimentProtocolSO`/JSON externo, panel de operador/calibración, `session_manifest.json` de reproducibilidad, registro de telemetría de confusión (FPS, drops, HMD unmounted), soporte WebXR, abstracción `IHapticBackend` (Quest Touch Plus / bHaptics / OWO) y marcadores LSL/UDP-OSC para sensores fisiológicos.
 
 ---
 
-## Medios (Multiplataforma, higiene de dependencias y repositorio)
+## Medios (Multiplataforma y advertencias menores de paquetes)
 
-11. **Recursos de Git LFS pendientes de hidratar en el checkout local**
-    - **Archivos afectados:**
-      - `Assets/TextMesh Pro/Fonts/LiberationSans.ttf`
-      - `Assets/TextMesh Pro/Sprites/EmojiOne.png`
-      - `Assets/TutorialInfo/Icons/URP.png`
-    - **Estado:** En el entorno donde se ejecutó el mantenimiento correctivo no estaba instalado `git-lfs`, por lo que no se pudo ejecutar `git lfs pull`. Deben descargarse con `git lfs install && git lfs pull` en un entorno con Git LFS instalado antes de compilar.
-
-12. **OpenXR en Standalone (Windows/macOS) sin perfiles de interacción**
+10. **OpenXR en Standalone (Windows/macOS) sin perfiles de interacción**
     - **Ubicación:** `Assets/XR/XRGeneralSettingsPerBuildTarget.asset` y `Assets/XR/Settings/OpenXRPackageSettings.asset`.
-    - **Problema:** `OpenXRLoader` está activo para Standalone, pero ningún perfil de interacción Standalone está habilitado, lo que provoca errores de validación al compilar Standalone (y conflictos en macOS donde no hay runtime OpenXR para Quest).
+    - **Problema:** `OpenXRLoader` está habilitado para Standalone sin ningún perfil de interacción activo, lo que puede provocar errores de validación al compilar Standalone Windows (y conflicto en macOS sin runtime PCVR).
 
-13. **Limitaciones de `WebCameraFallback` en modo no-VR**
+11. **Limitaciones de `WebCameraFallback` en Web Desktop**
     - **Ubicación:** `Assets/_Project/Scripts/WebCameraFallback.cs` y ambas escenas.
-    - **Problema:** La cámara fallback no tiene el tag `MainCamera` (`Camera.main` será `null`), no posee control de rotación/vista en Desktop/WebGL y evalúa `XRSettings.isDeviceActive` una única vez en `Awake()`.
+    - **Problema:** La cámara fallback no dispone de control de rotación/vista con mouse o teclado en WebGL/Desktop y evalúa `XRSettings.isDeviceActive` una única vez en `Awake()`. En `Scene_0_Calibracion.unity` ambas cámaras arrancan activas antes de `Awake()`.
 
-14. **Paquetes innecesarios/pre-release y telemetría activa**
-    - **Ubicación:** `Packages/manifest.json` (`com.unity.ai.assistant: 2.21.0-pre.2`, `com.unity.ai.inference: 2.6.1`, `visualscripting`, `multiplayer.center`, `ai.navigation`, `collab-proxy`); `ProjectSettings/ProjectSettings.asset` (`submitAnalytics: 1`, `SENTIS_ANALYTICS_ENABLED`).
-    - **Acción futura:** Depurar paquetes no utilizados y desactivar analíticas para cumplir con estándares de privacidad en investigación con participantes humanos.
+12. **3 advertencias informativas de IL2CPP en `Unity.TextMeshPro` durante build WebGL**
+    - **Detalle:** `TMP_TextParsingUtilities::.cctor()`, `TextMeshPro::GenerateTextMesh()` y `TextMeshProUGUI::GenerateTextMesh()` generan avisos informativos de IL2CPP (`Method was given it's own cpp file because it is large and costly to compile`). Son internos al paquete oficial `com.unity.ugui` (`2.7.0`) y no afectan el funcionamiento.
 
-15. **Componentes faltantes en `DefaultVolumeProfile.asset`**
-    - **Ubicación:** `Assets/Settings/DefaultVolumeProfile.asset` (líneas 56, 251, 426: `CopyPasteTestComponent2`, `CopyPasteTestComponent3`, `VolumeComponentSupportedEverywhere` con `m_Script: {fileID: 0}`).
+13. **`near clip plane: 0.01` en cámaras VR**
+    - **Ubicación:** `Scene_0_Calibracion.unity` y `Scene_1_BosqueVR.unity` (`Main Camera`).
+    - **Acción futura:** Elevar a `0.05`–`0.1` al refactorizar las escenas para mejorar la precisión del depth buffer en Quest 3.
 
 ---
 
-## Bajos (Limpieza, ingeniería y evolución futura)
+## Bajos (Ingeniería, licencias y optimización futura)
 
-16. **Código y archivos residuales sin uso**
-    - `Assets/_Project/Scripts/SceneTransition.cs` (duplicado funcional de `CalibrationStart.cs`, sin referencias en escenas).
-    - `Assets/save.unity` (escena vacía en la raíz de `Assets/`).
-    - `Assets/_Project/Audio.meta` (archivo `.meta` huérfano).
-    - `Assets/TutorialInfo/`, `Assets/Readme.asset`, `Assets/Scenes/SampleScene.unity`, `Assets/TextMesh Pro/Sprites/EmojiOne.*` (artefactos del template URP / TMP).
-17. **Organización de código y testing:** Ausencia de archivos `.asmdef`, `namespace`s en los scripts del proyecto, pruebas automatizadas (`EditMode`/`PlayMode`) y archivo `LICENSE` en la raíz del repositorio.
-18. **Optimización futura del entorno 3D:** Los 16 árboles y el plano en `Scene_1_BosqueVR.unity` no están marcados como `Static` y los árboles incluyen colliders (`BoxCollider` + `SphereCollider`) innecesarios para una experiencia sin física/locomoción.
+14. **Organización de código y pruebas automatizadas persistentes:** Ausencia de archivos `.asmdef`, `namespace`s en `Assets/_Project/Scripts/`, suite permanente de tests `EditMode`/`PlayMode` en el repositorio y archivo `LICENSE` en la raíz.
+15. **Optimización futura del entorno 3D:** Los 16 árboles y el plano en `Scene_1_BosqueVR.unity` no están marcados como `Static` y los árboles incluyen colliders (`BoxCollider` + `SphereCollider`) innecesarios sin locomoción/física.
+16. **Residuo menor de paquete de servidor dedicado:** `ProjectSettings/Packages/com.unity.dedicated-server/ContentSelectionSettings.asset` puede regenerarse automáticamente al construir con Unity 6.7 (sin impacto funcional).

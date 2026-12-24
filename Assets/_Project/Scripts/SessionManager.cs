@@ -40,10 +40,28 @@ public class SessionManager : MonoBehaviour
             fadeToBlackGroup.blocksRaycasts = false;
         }
 
+        if (breathingController != null)
+        {
+            breathingController.OnBreathPhaseChanged += HandleBreathPhaseChanged;
+        }
+
         if (autoStartOnPlay)
         {
             StartSession();
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (breathingController != null)
+        {
+            breathingController.OnBreathPhaseChanged -= HandleBreathPhaseChanged;
+        }
+    }
+
+    private void HandleBreathPhaseChanged(string phase)
+    {
+        dataLogger?.LogEvent("BreathPhase", phase);
     }
 
     public void StartSession()
@@ -59,22 +77,22 @@ public class SessionManager : MonoBehaviour
     {
         if (audioManager != null) audioManager.StartSessionAudio();
 
-        // Etapa 1: Adaptación (60s por defecto; el log refleja la duración realmente configurada)
+        // Etapa 1: Adaptación (60s por defecto; WaitForSecondsRealtime mantiene coherencia con Time.realtimeSinceStartup del DataLogger)
         SetState(SessionState.Adaptation);
         dataLogger?.LogEvent("StageStart", $"Adaptation_{FormatDurationSeconds(adaptationDuration)}s");
-        yield return new WaitForSeconds(adaptationDuration);
+        yield return new WaitForSecondsRealtime(Mathf.Max(0f, adaptationDuration));
 
         // Etapa 2: Respiración Guiada (180s por defecto; el log refleja duración y frecuencia configuradas)
         SetState(SessionState.GuidedBreathing);
         dataLogger?.LogEvent("StageStart", BuildBreathingStageDetails());
         breathingController?.BeginGuidedBreathing();
-        yield return new WaitForSeconds(breathingDuration);
+        yield return new WaitForSecondsRealtime(Mathf.Max(0f, breathingDuration));
 
         // Etapa 3: Relajación Libre (60s por defecto)
         SetState(SessionState.FreeRelaxation);
         dataLogger?.LogEvent("StageStart", $"FreeRelaxation_{FormatDurationSeconds(relaxationDuration)}s");
         breathingController?.EndGuidedBreathing();
-        yield return new WaitForSeconds(relaxationDuration);
+        yield return new WaitForSecondsRealtime(Mathf.Max(0f, relaxationDuration));
 
         // Cierre automático al finalizar las tres etapas configuradas
         float totalConfiguredDuration = adaptationDuration + breathingDuration + relaxationDuration;
@@ -114,16 +132,24 @@ public class SessionManager : MonoBehaviour
 
     private IEnumerator FadeToBlackRoutine()
     {
-        if (fadeToBlackGroup == null) yield break;
+        if (fadeToBlackGroup == null)
+        {
+            Debug.LogWarning("[SessionManager] fadeToBlackGroup no está asignado; se omite el cierre visual.");
+            yield break;
+        }
 
         fadeToBlackGroup.blocksRaycasts = true;
-        float timer = 0f;
-
-        while (timer < fadeToBlackDuration)
+        if (fadeToBlackDuration > 0f)
         {
-            timer += Time.deltaTime;
-            fadeToBlackGroup.alpha = Mathf.Clamp01(timer / fadeToBlackDuration);
-            yield return null;
+            float startRealtime = Time.realtimeSinceStartup;
+            float elapsed = 0f;
+
+            while (elapsed < fadeToBlackDuration)
+            {
+                elapsed = Time.realtimeSinceStartup - startRealtime;
+                fadeToBlackGroup.alpha = Mathf.Clamp01(elapsed / fadeToBlackDuration);
+                yield return null;
+            }
         }
 
         fadeToBlackGroup.alpha = 1f;
