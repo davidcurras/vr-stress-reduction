@@ -21,6 +21,11 @@ public class WebCameraFallback : MonoBehaviour
         if (fallbackCamera != null)
         {
             fallbackCamera.gameObject.SetActive(!isXrActive);
+            if (!isXrActive && !fallbackCamera.CompareTag("MainCamera"))
+            {
+                fallbackCamera.tag = "MainCamera";
+            }
+
             AudioListener fallbackListener = fallbackCamera.GetComponent<AudioListener>();
             if (fallbackListener != null)
             {

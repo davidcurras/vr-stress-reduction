@@ -12,11 +12,14 @@ public class DataLogger : MonoBehaviour
     private readonly StringBuilder _csvBuilder = new StringBuilder();
     private string _filePath;
     private float _sessionStartRealtime;
+    private bool _hasUnflushedData;
 
     private void Awake()
     {
         string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-        string fileName = $"SessionLog_{participantId}_{conditionGroup}_{timestamp}.csv";
+        string safeParticipant = SanitizeFileNameSegment(participantId, "UnknownParticipant");
+        string safeGroup = SanitizeFileNameSegment(conditionGroup, "UnknownGroup");
+        string fileName = $"SessionLog_{safeParticipant}_{safeGroup}_{timestamp}.csv";
         _filePath = Path.Combine(Application.persistentDataPath, fileName);
 
         _csvBuilder.AppendLine("ElapsedSeconds,UtcIsoTime,EventName,Details");
@@ -33,6 +36,7 @@ public class DataLogger : MonoBehaviour
         string safeEventName = EscapeCsvField(eventName);
         string safeDetails = EscapeCsvField(details);
         _csvBuilder.AppendLine($"{elapsedFormatted},{utcNow},{safeEventName},{safeDetails}");
+        _hasUnflushedData = true;
     }
 
     // Normaliza saltos de línea a espacios y aplica escapado RFC 4180 cuando el campo contiene comas o comillas.
@@ -52,16 +56,53 @@ public class DataLogger : MonoBehaviour
         return sanitized;
     }
 
+    private static readonly char[] CrossPlatformInvalidFileNameChars = { '/', '\\', ':', '*', '?', '"', '<', '>', '|' };
+
+    private static string SanitizeFileNameSegment(string value, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        char[] osInvalidChars = Path.GetInvalidFileNameChars();
+        StringBuilder sanitized = new StringBuilder(value.Length);
+        foreach (char c in value.Trim())
+        {
+            bool isInvalid = char.IsControl(c)
+                || Array.IndexOf(osInvalidChars, c) >= 0
+                || Array.IndexOf(CrossPlatformInvalidFileNameChars, c) >= 0;
+            sanitized.Append(isInvalid ? '_' : c);
+        }
+
+        return sanitized.Length > 0 ? sanitized.ToString() : fallback;
+    }
+
     public void FlushToDisk()
     {
+        if (string.IsNullOrEmpty(_filePath) || !_hasUnflushedData)
+        {
+            return;
+        }
+
         try
         {
             File.WriteAllText(_filePath, _csvBuilder.ToString(), Encoding.UTF8);
+            _hasUnflushedData = false;
             Debug.Log($"[DataLogger] Guardado en: {_filePath}");
         }
         catch (Exception ex)
         {
             Debug.LogError($"[DataLogger] Error al guardar CSV: {ex.Message}");
+        }
+    }
+
+    // En Android / Meta Quest 3, OnApplicationQuit no está garantizado; guardar al pausar evita pérdida de datos.
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus)
+        {
+            FlushToDisk();
         }
     }
 

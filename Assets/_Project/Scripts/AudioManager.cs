@@ -40,13 +40,35 @@ public class AudioManager : MonoBehaviour
         if (ambientLoopSource != null)
         {
             ambientLoopSource.volume = _initialAmbientVolume;
-            if (!ambientLoopSource.isPlaying) ambientLoopSource.Play();
+            if (ambientLoopSource.clip == null)
+            {
+                Debug.LogWarning("[AudioManager] ambientLoopSource no tiene AudioClip asignado.");
+            }
+            else if (!ambientLoopSource.isPlaying)
+            {
+                ambientLoopSource.Play();
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[AudioManager] ambientLoopSource no está asignado en la escena.");
         }
 
         if (spatialBirdsSource != null)
         {
             spatialBirdsSource.volume = _initialSpatialVolume;
-            if (!spatialBirdsSource.isPlaying) spatialBirdsSource.Play();
+            if (spatialBirdsSource.clip == null)
+            {
+                Debug.LogWarning("[AudioManager] spatialBirdsSource no tiene AudioClip asignado.");
+            }
+            else if (!spatialBirdsSource.isPlaying)
+            {
+                spatialBirdsSource.Play();
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[AudioManager] spatialBirdsSource no está asignado en la escena.");
         }
     }
 
@@ -61,25 +83,38 @@ public class AudioManager : MonoBehaviour
 
     private IEnumerator FadeOutRoutine()
     {
-        float timer = 0f;
-        float startAmbient = ambientLoopSource != null ? ambientLoopSource.volume : 0f;
-        float startSpatial = spatialBirdsSource != null ? spatialBirdsSource.volume : 0f;
-
-        while (timer < fadeOutDuration)
+        if (fadeOutDuration > 0f)
         {
-            timer += Time.deltaTime;
-            float t = Mathf.Clamp01(timer / fadeOutDuration);
+            float startRealtime = Time.realtimeSinceStartup;
+            float elapsed = 0f;
+            float startAmbient = ambientLoopSource != null ? ambientLoopSource.volume : 0f;
+            float startSpatial = spatialBirdsSource != null ? spatialBirdsSource.volume : 0f;
 
-            if (ambientLoopSource != null)
-                ambientLoopSource.volume = Mathf.Lerp(startAmbient, 0f, t);
+            while (elapsed < fadeOutDuration)
+            {
+                elapsed = Time.realtimeSinceStartup - startRealtime;
+                float t = Mathf.Clamp01(elapsed / fadeOutDuration);
 
-            if (spatialBirdsSource != null)
-                spatialBirdsSource.volume = Mathf.Lerp(startSpatial, 0f, t);
+                if (ambientLoopSource != null)
+                    ambientLoopSource.volume = Mathf.Lerp(startAmbient, 0f, t);
 
-            yield return null;
+                if (spatialBirdsSource != null)
+                    spatialBirdsSource.volume = Mathf.Lerp(startSpatial, 0f, t);
+
+                yield return null;
+            }
         }
 
-        if (ambientLoopSource != null) ambientLoopSource.Stop();
-        if (spatialBirdsSource != null) spatialBirdsSource.Stop();
+        if (ambientLoopSource != null)
+        {
+            ambientLoopSource.volume = 0f;
+            ambientLoopSource.Stop();
+        }
+
+        if (spatialBirdsSource != null)
+        {
+            spatialBirdsSource.volume = 0f;
+            spatialBirdsSource.Stop();
+        }
     }
 }

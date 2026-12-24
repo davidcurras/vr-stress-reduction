@@ -21,6 +21,7 @@ public class BreathingController : MonoBehaviour
     private Coroutine _breathingRoutine;
     private Coroutine _visibilityRoutine;
     private float _visibilityMultiplier = 0f;
+    private float _currentBaseScale;
     private bool _isRunning;
 
     private void Awake()
@@ -30,6 +31,7 @@ public class BreathingController : MonoBehaviour
             breathingGuideTransform = transform;
         }
 
+        _currentBaseScale = minScale;
         breathingGuideTransform.localScale = Vector3.zero;
         breathingGuideTransform.gameObject.SetActive(false);
     }
@@ -38,6 +40,7 @@ public class BreathingController : MonoBehaviour
     {
         StopAllCoroutinesSafe();
         _isRunning = true;
+        _currentBaseScale = minScale;
         breathingGuideTransform.gameObject.SetActive(true);
         _visibilityRoutine = StartCoroutine(FadeVisibilityRoutine(1f, visibilityFadeDuration));
         _breathingRoutine = StartCoroutine(BreathingCycleRoutine());
@@ -55,23 +58,35 @@ public class BreathingController : MonoBehaviour
         if (_visibilityRoutine != null)
         {
             StopCoroutine(_visibilityRoutine);
+            _visibilityRoutine = null;
         }
+
+        if (!isActiveAndEnabled)
+        {
+            _visibilityMultiplier = 0f;
+            if (breathingGuideTransform != null)
+            {
+                breathingGuideTransform.localScale = Vector3.zero;
+                breathingGuideTransform.gameObject.SetActive(false);
+            }
+            return;
+        }
+
         _visibilityRoutine = StartCoroutine(FadeVisibilityRoutine(0f, visibilityFadeDuration, deactivateOnComplete: true));
     }
 
     private IEnumerator BreathingCycleRoutine()
     {
-        float halfCycle = cycleDurationSeconds * 0.5f;
-        float cycleTimer = 0f;
+        float safeCycleDuration = Mathf.Max(0.1f, cycleDurationSeconds);
+        float halfCycle = safeCycleDuration * 0.5f;
+        float startRealtime = Time.realtimeSinceStartup;
         string lastPhase = string.Empty;
 
         while (_isRunning)
         {
-            cycleTimer += Time.deltaTime;
-            if (cycleTimer >= cycleDurationSeconds)
-            {
-                cycleTimer -= cycleDurationSeconds;
-            }
+            // Deriva la fase desde tiempo real monotónico para evitar deriva acumulada respecto al DataLogger.
+            float elapsed = Time.realtimeSinceStartup - startRealtime;
+            float cycleTimer = elapsed % safeCycleDuration;
 
             string currentPhase = cycleTimer < halfCycle ? "Inhale" : "Exhale";
             if (currentPhase != lastPhase)
@@ -80,10 +95,11 @@ public class BreathingController : MonoBehaviour
                 OnBreathPhaseChanged?.Invoke(currentPhase);
             }
 
-            // Curva suave de 0 -> 1 -> 0 a lo largo de cycleDurationSeconds (0.1 Hz)
-            float normalizedPhase = cycleTimer / cycleDurationSeconds;
+            // Curva suave de 0 -> 1 -> 0 a lo largo de safeCycleDuration (0.1 Hz por defecto)
+            float normalizedPhase = cycleTimer / safeCycleDuration;
             float wave = 0.5f - 0.5f * Mathf.Cos(normalizedPhase * Mathf.PI * 2f);
-            float currentTargetScale = Mathf.Lerp(minScale, maxScale, wave) * _visibilityMultiplier;
+            _currentBaseScale = Mathf.Lerp(minScale, maxScale, wave);
+            float currentTargetScale = _currentBaseScale * _visibilityMultiplier;
 
             breathingGuideTransform.localScale = Vector3.one * currentTargetScale;
             yield return null;
@@ -93,28 +109,34 @@ public class BreathingController : MonoBehaviour
     private IEnumerator FadeVisibilityRoutine(float targetMultiplier, float duration, bool deactivateOnComplete = false)
     {
         float startMultiplier = _visibilityMultiplier;
-        float timer = 0f;
+        float fadeStartBaseScale = _currentBaseScale;
 
-        while (timer < duration)
+        if (duration > 0f)
         {
-            timer += Time.deltaTime;
-            float t = Mathf.Clamp01(timer / duration);
-            _visibilityMultiplier = Mathf.Lerp(startMultiplier, targetMultiplier, t);
+            float startRealtime = Time.realtimeSinceStartup;
+            float elapsed = 0f;
 
-            if (!_isRunning)
+            while (elapsed < duration)
             {
-                float baseScale = Mathf.Lerp(minScale, maxScale, 0.5f);
-                breathingGuideTransform.localScale = Vector3.one * (baseScale * _visibilityMultiplier);
-            }
+                elapsed = Time.realtimeSinceStartup - startRealtime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                _visibilityMultiplier = Mathf.Lerp(startMultiplier, targetMultiplier, t);
 
-            yield return null;
+                if (!_isRunning)
+                {
+                    // Conserva la última escala alcanzada al detener la guía para evitar saltos visuales abruptos.
+                    breathingGuideTransform.localScale = Vector3.one * (fadeStartBaseScale * _visibilityMultiplier);
+                }
+
+                yield return null;
+            }
         }
 
         _visibilityMultiplier = targetMultiplier;
 
         if (!_isRunning)
         {
-            breathingGuideTransform.localScale = Vector3.one * (Mathf.Lerp(minScale, maxScale, 0.5f) * _visibilityMultiplier);
+            breathingGuideTransform.localScale = Vector3.one * (fadeStartBaseScale * _visibilityMultiplier);
         }
 
         if (deactivateOnComplete && targetMultiplier <= 0.001f)
