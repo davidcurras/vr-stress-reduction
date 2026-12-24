@@ -1,0 +1,102 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11e43b9342b7d471da7bc3b9e618d6b8, type: 3}
+  m_Name: ArtEvalScenarioCatalog
+  m_EditorClassIdentifier: ArtExploration.Runtime::ArtExploration.ArtEvalScenarioCatalog
+  scenarios:
+  - code: A1
+    family: A
+    familyName: "A. Low-poly geom\xE9trico"
+    displayName: Claro de bosque luminoso
+    sceneName: ArtEval_A1
+    summary: "KayKit CC0 \xB7 1 atlas compartido \xB7 ma\xF1ana despejada"
+    thumbnail: {fileID: 7839472567634266479, guid: 34bb709e65c654f3aa8d93574abbeaf6, type: 3}
+  - code: A2
+    family: A
+    familyName: "A. Low-poly geom\xE9trico"
+    displayName: "Bosque entre colinas y vegetaci\xF3n"
+    sceneName: ArtEval_A2
+    summary: Quaternius Ultimate Nature + Kenney + Misty LODs
+    thumbnail: {fileID: -8221802452147339452, guid: 03120650f59604968a008d5cdc632852, type: 3}
+  - code: A3
+    family: A
+    familyName: "A. Low-poly geom\xE9trico"
+    displayName: "Jard\xEDn natural minimalista"
+    sceneName: ArtEval_A3
+    summary: "Toolbench LOD0/1 + senderos Kenney \xB7 amanecer pastel"
+    thumbnail: {fileID: -5976307804602949683, guid: 57e7f42f0e1844198a958c234c5580e8, type: 3}
+  - code: B1
+    family: B
+    familyName: B. Hand-painted
+    displayName: "Bosque templado de ma\xF1ana"
+    sceneName: ArtEval_B1
+    summary: "Riclmbr 3 atlas hand-painted \xB7 luz matinal c\xE1lida"
+    thumbnail: {fileID: 1280646856677322220, guid: 1a0cc454be9e84eeaa721966444ab9d3, type: 3}
+  - code: B2
+    family: B
+    familyName: B. Hand-painted
+    displayName: "Claro con iluminaci\xF3n difusa"
+    sceneName: ArtEval_B2
+    summary: "DonutBoy consolidado + Riclmbr \xB7 cielo suave sin deslumbre"
+    thumbnail: {fileID: -4645683575930941925, guid: cb8fefc3efd2643e0a8473beaba5b8f5, type: 3}
+  - code: B3
+    family: B
+    familyName: B. Hand-painted
+    displayName: "Bosque c\xE1lido con profundidad atmosf\xE9rica"
+    sceneName: ArtEval_B3
+    summary: "Riclmbr + DonutBoy Ginkgo + Misty Oto\xF1o \xB7 hora dorada"
+    thumbnail: {fileID: -2913747818596007609, guid: 74d492d8e747347198a023fe141d5dd0, type: 3}
+  - code: C1
+    family: C
+    familyName: "C. Estilizado pict\xF3rico"
+    displayName: "Bosque frondoso pict\xF3rico"
+    sceneName: ArtEval_C1
+    summary: "Quaternius Stylized MegaKit \xB7 copa densa y helechos"
+    thumbnail: {fileID: -8079357727930904666, guid: 67bd3eeb493f34dd3af787235790b256, type: 3}
+  - code: C2
+    family: C
+    familyName: "C. Estilizado pict\xF3rico"
+    displayName: "Claro natural c\xE1lido abundante"
+    sceneName: ArtEval_C2
+    summary: "MegaKit + Ultimate Stylized \xB7 flores y luz dorada"
+    thumbnail: {fileID: 6413734476913471024, guid: a795b66f0f4064551815943260488161, type: 3}
+  - code: C3
+    family: C
+    familyName: "C. Estilizado pict\xF3rico"
+    displayName: Paisaje estilizado suave y profundo
+    sceneName: ArtEval_C3
+    summary: "Ultimate Stylized \xB7 abedules, colinas y neblina pastel"
+    thumbnail: {fileID: -22777379820428541, guid: fe6a7e0ca587b4bcbb727b28940c8494, type: 3}
+  - code: D1
+    family: D
+    familyName: "D. H\xEDbrido semirrealista"
+    displayName: Mossy Forest (HDRI)
+    sceneName: ArtEval_D1
+    summary: Poly Haven Mossy Forest + MegaKit + Misty LODs
+    thumbnail: {fileID: 4146786208365501868, guid: ded00a5cce1744b289d61447f8290e42, type: 3}
+  - code: D2
+    family: D
+    familyName: "D. H\xEDbrido semirrealista"
+    displayName: Nature Reserve Forest (HDRI)
+    sceneName: ArtEval_D2
+    summary: Poly Haven Nature Reserve + claro y sendero de piedra
+    thumbnail: {fileID: 1335385452945238478, guid: b2c3e01ad305d495bb6d4e8094ac1fa8, type: 3}
+  - code: D3
+    family: D
+    familyName: "D. H\xEDbrido semirrealista"
+    displayName: Forest Slope (HDRI)
+    sceneName: ArtEval_D3
+    summary: Poly Haven Forest Slope + ladera de pinos y musgo
+    thumbnail: {fileID: 4633355498211079068, guid: b4c9aebae564d45eeb628085bc5f3695, type: 3}
+  breathingOrbMaterial: {fileID: 2100000, guid: eedfa9310644b48d8a23f9dc77962f96, type: 2}
+  ambientForestClip: {fileID: 8300000, guid: e0c54701640284758b52621c2676df4c, type: 3}
+  spatialBirdsClip: {fileID: 8300000, guid: d9575f5e337ac4bb793e656c254fd729, type: 3}

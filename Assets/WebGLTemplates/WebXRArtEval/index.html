@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Evaluación Artística VR | 12 Escenarios</title>
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container">
+      <div id="unity-canvas-container">
+        <canvas id="unity-canvas" tabindex="-1"></canvas>
+      </div>
+
+      <div id="unity-loading-bar" aria-live="polite">
+        <div id="unity-loading-title">Evaluación Artística VR (12 Escenarios)</div>
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+        <div id="unity-loading-percent">0%</div>
+      </div>
+
+      <div id="unity-warning" role="alert"></div>
+
+      <button id="entervr" type="button" aria-label="Entrar en realidad virtual" hidden>
+        Entrar en VR
+      </button>
+    </div>
+
+    <script>
+      (function () {
+        var buildUrl = "Build";
+        var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+        var config = {
+          dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+          frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+          codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+          productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+          productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+          showBanner: unityShowBanner
+        };
+
+        var canvas = document.querySelector("#unity-canvas");
+        var loadingBar = document.querySelector("#unity-loading-bar");
+        var progressBarFull = document.querySelector("#unity-progress-bar-full");
+        var loadingPercent = document.querySelector("#unity-loading-percent");
+        var warningBanner = document.querySelector("#unity-warning");
+        var enterVRButton = document.querySelector("#entervr");
+
+        var unityInstance = null;
+        var isVRSupported = false;
+        var isInVR = false;
+
+        function unityShowBanner(msg, type) {
+          var div = document.createElement("div");
+          div.textContent = msg;
+          div.className = "unity-banner " + (type === "error" ? "unity-banner-error" : "unity-banner-warn");
+          warningBanner.appendChild(div);
+          if (type !== "error") {
+            setTimeout(function () {
+              if (div.parentNode === warningBanner) {
+                warningBanner.removeChild(div);
+              }
+            }, 6000);
+          }
+        }
+
+        function updateEnterVRButton() {
+          var shouldShow = Boolean(unityInstance && isVRSupported && !isInVR);
+          enterVRButton.hidden = !shouldShow;
+          enterVRButton.disabled = !shouldShow;
+        }
+
+        if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
+          navigator.xr.isSessionSupported("immersive-vr").then(function (supported) {
+            isVRSupported = Boolean(supported);
+            updateEnterVRButton();
+          }).catch(function () {
+            isVRSupported = false;
+            updateEnterVRButton();
+          });
+        }
+
+        document.addEventListener("onVRSupportedCheck", function (event) {
+          isVRSupported = Boolean(event && event.detail && event.detail.supported);
+          updateEnterVRButton();
+        }, false);
+
+        document.addEventListener("onXRStateChange", function (event) {
+          isInVR = Boolean(event && event.detail && event.detail.isInVR);
+          updateEnterVRButton();
+        }, false);
+
+        enterVRButton.addEventListener("click", function () {
+          if (!unityInstance || !unityInstance.Module || !unityInstance.Module.WebXR) {
+            return;
+          }
+          unityInstance.Module.WebXR.toggleVR();
+        }, false);
+
+        window.__artEvalWebXR = {
+          getState: function () {
+            return {
+              unityReady: Boolean(unityInstance),
+              isVRSupported: isVRSupported,
+              isInVR: isInVR,
+              enterVRVisible: !enterVRButton.hidden
+            };
+          },
+          selectScenario: function (code) {
+            if (unityInstance) {
+              unityInstance.SendMessage("_ArtEvalApp", "SelectScenarioFromJS", String(code));
+            }
+          },
+          toggleMenu: function () {
+            if (unityInstance) {
+              unityInstance.SendMessage("_ArtEvalApp", "ToggleEvaluatorMenuFromJS", "");
+            }
+          },
+          toggleOrb: function () {
+            if (unityInstance) {
+              unityInstance.SendMessage("_ArtEvalApp", "ToggleBreathingOrbFromJS", "");
+            }
+          },
+          toggleAudio: function () {
+            if (unityInstance) {
+              unityInstance.SendMessage("_ArtEvalApp", "ToggleAudioFromJS", "");
+            }
+          },
+          returnToMenu: function () {
+            if (unityInstance) {
+              unityInstance.SendMessage("_ArtEvalApp", "ReturnToMainMenuFromJS", "");
+            }
+          }
+        };
+
+        loadingBar.style.display = "flex";
+
+        var script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = function () {
+          createUnityInstance(canvas, config, function (progress) {
+            var pct = Math.round(100 * progress);
+            progressBarFull.style.width = pct + "%";
+            loadingPercent.textContent = pct + "%";
+          }).then(function (instance) {
+            unityInstance = instance;
+            loadingBar.style.display = "none";
+            updateEnterVRButton();
+          }).catch(function (message) {
+            unityShowBanner(String(message), "error");
+          });
+        };
+        script.onerror = function () {
+          unityShowBanner("No se pudo cargar Unity WebGL loader (" + loaderUrl + ").", "error");
+        };
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,24 @@
+{
+    "name": "ArtExploration.Editor",
+    "rootNamespace": "ArtExploration.Editor",
+    "references": [
+        "ArtExploration.Runtime",
+        "WebXR",
+        "Project.WebXR",
+        "Unity.TextMeshPro",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.XR.Management",
+        "Unity.XR.Management.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
