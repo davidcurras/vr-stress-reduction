@@ -3,10 +3,10 @@ using UnityEngine;
 namespace ArtExploration
 {
     /// <summary>
-    /// Esfera respiratoria compartida por los 12 escenarios de evaluación artística.
-    /// Conserva exactamente el ciclo cosenoidal de 0.1 Hz (10 s: 5 s inhalación / 5 s exhalación)
-    /// y la estructura temporal del protocolo (60 s adaptación, 180 s respiración guiada, 60 s cierre),
-    /// con apariencia translúcida suave y visibilidad conmutable por el evaluador.
+    /// Shared breathing sphere used across all relaxation scenarios.
+    /// Preserves the exact 0.1 Hz cosine cycle (10 s: 5 s inhale / 5 s exhale) and
+    /// 5-minute protocol structure (60 s adaptation, 180 s guided breathing, 60 s free relaxation),
+    /// with a soft translucent Fresnel look and toggleable visibility.
     /// </summary>
     public class ArtEvalBreathingOrb : MonoBehaviour
     {
@@ -76,7 +76,7 @@ namespace ArtExploration
         }
 
         /// <summary>
-        /// Fija una fase determinista (solo para capturas comparativas consistentes en Editor).
+        /// Sets a deterministic phase for consistent comparison screenshots in the Editor.
         /// </summary>
         public void ApplyStaticEvaluationPose(float normalizedWave = 0.55f)
         {

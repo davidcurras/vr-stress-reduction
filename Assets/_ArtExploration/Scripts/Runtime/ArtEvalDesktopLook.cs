@@ -4,9 +4,8 @@ using UnityEngine.InputSystem;
 namespace ArtExploration
 {
     /// <summary>
-    /// Permite observar libremente en 360° desde la posición sentada en Web Desktop
-    /// arrastrando con el mouse o usando flechas, sin locomoción artificial.
-    /// Se desactiva automáticamente cuando el modo inmersivo WebXR está activo.
+    /// Allows smooth 360-degree seated head look on Web Desktop via mouse drag or keyboard
+    /// without artificial locomotion. Automatically disabled during immersive WebXR sessions.
     /// </summary>
     public class ArtEvalDesktopLook : MonoBehaviour
     {

@@ -29,7 +29,7 @@ public class DataLogger : MonoBehaviour
 
     public void LogEvent(string eventName, string details = "")
     {
-        // Usa CultureInfo.InvariantCulture para garantizar punto decimal en CSV sin depender del locale del sistema (ej. es-AR).
+        // Use CultureInfo.InvariantCulture to enforce decimal dots in CSV regardless of system locale.
         float elapsed = Time.realtimeSinceStartup - _sessionStartRealtime;
         string elapsedFormatted = elapsed.ToString("F3", CultureInfo.InvariantCulture);
         string utcNow = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
@@ -39,7 +39,7 @@ public class DataLogger : MonoBehaviour
         _hasUnflushedData = true;
     }
 
-    // Normaliza saltos de línea a espacios y aplica escapado RFC 4180 cuando el campo contiene comas o comillas.
+    // Normalize line breaks to spaces and apply RFC 4180 escaping when fields contain commas or quotes.
     private static string EscapeCsvField(string value)
     {
         if (string.IsNullOrEmpty(value))
@@ -89,15 +89,15 @@ public class DataLogger : MonoBehaviour
         {
             File.WriteAllText(_filePath, _csvBuilder.ToString(), Encoding.UTF8);
             _hasUnflushedData = false;
-            Debug.Log($"[DataLogger] Guardado en: {_filePath}");
+            Debug.Log($"[DataLogger] Saved to: {_filePath}");
         }
         catch (Exception ex)
         {
-            Debug.LogError($"[DataLogger] Error al guardar CSV: {ex.Message}");
+            Debug.LogError($"[DataLogger] Failed to save CSV: {ex.Message}");
         }
     }
 
-    // En Android / Meta Quest 3, OnApplicationQuit no está garantizado; guardar al pausar evita pérdida de datos.
+    // On Android / Meta Quest 3, OnApplicationQuit is not guaranteed; flushing on pause prevents data loss.
     private void OnApplicationPause(bool pauseStatus)
     {
         if (pauseStatus)

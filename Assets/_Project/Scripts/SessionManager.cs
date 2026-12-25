@@ -77,24 +77,24 @@ public class SessionManager : MonoBehaviour
     {
         if (audioManager != null) audioManager.StartSessionAudio();
 
-        // Etapa 1: Adaptación (60s por defecto; WaitForSecondsRealtime mantiene coherencia con Time.realtimeSinceStartup del DataLogger)
+        // Stage 1: Adaptation (60s default; WaitForSecondsRealtime stays aligned with DataLogger's Time.realtimeSinceStartup)
         SetState(SessionState.Adaptation);
         dataLogger?.LogEvent("StageStart", $"Adaptation_{FormatDurationSeconds(adaptationDuration)}s");
         yield return new WaitForSecondsRealtime(Mathf.Max(0f, adaptationDuration));
 
-        // Etapa 2: Respiración Guiada (180s por defecto; el log refleja duración y frecuencia configuradas)
+        // Stage 2: Guided Breathing (180s default; log reflects configured duration and frequency)
         SetState(SessionState.GuidedBreathing);
         dataLogger?.LogEvent("StageStart", BuildBreathingStageDetails());
         breathingController?.BeginGuidedBreathing();
         yield return new WaitForSecondsRealtime(Mathf.Max(0f, breathingDuration));
 
-        // Etapa 3: Relajación Libre (60s por defecto)
+        // Stage 3: Free Relaxation (60s default)
         SetState(SessionState.FreeRelaxation);
         dataLogger?.LogEvent("StageStart", $"FreeRelaxation_{FormatDurationSeconds(relaxationDuration)}s");
         breathingController?.EndGuidedBreathing();
         yield return new WaitForSecondsRealtime(Mathf.Max(0f, relaxationDuration));
 
-        // Cierre automático al finalizar las tres etapas configuradas
+        // Automatic session closure after completing all three configured stages
         float totalConfiguredDuration = adaptationDuration + breathingDuration + relaxationDuration;
         SetState(SessionState.Completed);
         dataLogger?.LogEvent("SessionCompleted", $"TotalDigitalDuration_{FormatDurationSeconds(totalConfiguredDuration)}s");
@@ -127,14 +127,14 @@ public class SessionManager : MonoBehaviour
     {
         CurrentState = nextState;
         OnStateChanged?.Invoke(nextState);
-        Debug.Log($"[SessionManager] Estado actual: {CurrentState}");
+        Debug.Log($"[SessionManager] Current state: {CurrentState}");
     }
 
     private IEnumerator FadeToBlackRoutine()
     {
         if (fadeToBlackGroup == null)
         {
-            Debug.LogWarning("[SessionManager] fadeToBlackGroup no está asignado; se omite el cierre visual.");
+            Debug.LogWarning("[SessionManager] fadeToBlackGroup is not assigned; skipping visual fade-out.");
             yield break;
         }
 

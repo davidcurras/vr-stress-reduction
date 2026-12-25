@@ -13,9 +13,10 @@ using WebXR;
 namespace ArtExploration
 {
     /// <summary>
-    /// Controlador principal de la aplicación independiente de evaluación artística (12 escenarios).
-    /// Mantiene un único XRRig sentado, una única esfera respiratoria, el mismo audio ambiental
-    /// y conmutación aditiva de escenarios sin abandonar WebXR ni duplicar objetos.
+    /// Main controller for Serena's Web Desktop and WebXR scenario experience.
+    /// Keeps a single seated XR rig, a single translucent breathing sphere (0.1 Hz),
+    /// shared ambient audio, and seamless additive switching across the 6 selected environments
+    /// without dropping the WebXR session or duplicating cameras and listeners.
     /// </summary>
     public class ArtEvalAppController : MonoBehaviour
     {
@@ -26,6 +27,16 @@ namespace ArtExploration
 
         public static readonly Vector3 SeatedEyePosition = new Vector3(0f, 1.35f, 0f);
         public static readonly Vector3 BreathingOrbPosition = new Vector3(0f, 1.35f, 2.6f);
+
+        private static readonly Color PaletteBackdrop = new Color(0.08f, 0.13f, 0.11f, 0.92f);
+        private static readonly Color PaletteCard = new Color(0.12f, 0.19f, 0.16f, 0.94f);
+        private static readonly Color PaletteButton = new Color(0.16f, 0.25f, 0.21f, 0.94f);
+        private static readonly Color PaletteAccent = new Color(0.27f, 0.48f, 0.39f, 0.96f);
+        private static readonly Color PaletteBadge = new Color(0.24f, 0.42f, 0.34f, 0.95f);
+        private static readonly Color PaletteExitVR = new Color(0.45f, 0.23f, 0.22f, 0.94f);
+        private static readonly Color PaletteTitle = new Color(0.95f, 0.97f, 0.94f, 1f);
+        private static readonly Color PaletteSubtitle = new Color(0.73f, 0.83f, 0.77f, 1f);
+        private static readonly Color PaletteCategory = new Color(0.64f, 0.82f, 0.72f, 1f);
 
         [SerializeField] private ArtEvalScenarioCatalog catalog;
 
@@ -42,47 +53,44 @@ namespace ArtExploration
         private Canvas _uiCanvas;
         private RectTransform _uiCanvasRect;
         private GameObject _mainMenuRoot;
-        private GameObject _evalDrawerRoot;
-        private GameObject _desktopHintPill;
-        private GameObject _vrAnchorCanvasObj;
+        private GameObject _scenarioMenuRoot;
+        private GameObject _desktopMenuPill;
+        private GameObject _vrMenuAnchorObj;
 
-        private TextMeshProUGUI _evalHeaderLabel;
-        private TextMeshProUGUI _evalMetricsLabel;
+        private TextMeshProUGUI _scenarioHeaderLabel;
         private TextMeshProUGUI _orbToggleLabel;
         private TextMeshProUGUI _audioToggleLabel;
         private GameObject _exitVRButtonObj;
-        private readonly Dictionary<string, Image> _drawerCardBackgrounds = new Dictionary<string, Image>();
+        private readonly Dictionary<string, Image> _quickSwitchBackgrounds = new Dictionary<string, Image>();
         private readonly List<BoxCollider> _vrUiColliders = new List<BoxCollider>();
 
         private string _activeSceneName;
         private string _activeCode;
         private bool _isLoadingScene;
         private bool _isInVR;
-        private bool _isMenuOpen = true;
-        private bool _isEvalDrawerOpen;
+        private bool _isMainMenuOpen = true;
+        private bool _isScenarioMenuOpen;
         private bool _audioEnabled = true;
 
         private float _normalFov = 60f;
-        private float _fpsSmooth = 60f;
-        private float _lastMetricsUiUpdate;
         private float _lastVrToggleTime;
         private bool _prevLeftToggle;
         private bool _prevRightToggle;
 
-        public void SetCatalogForEditor(ArtEvalScenarioCatalog cat)
+        public void SetCatalogForEditor(ArtEvalScenarioCatalog targetCatalog)
         {
-            catalog = cat;
+            catalog = targetCatalog;
         }
 
         private void Awake()
         {
-            gameObject.name = "_ArtEvalApp";
+            gameObject.name = "_SerenaApp";
             DontDestroyOnLoad(gameObject);
             EnsureEventSystem();
             BuildSharedRig();
             BuildSharedAudio();
             BuildSharedBreathingOrb();
-            BuildEvaluatorUI();
+            BuildUserInterface();
         }
 
         private void OnEnable()
@@ -103,18 +111,6 @@ namespace ArtExploration
 
         private void Update()
         {
-            float dt = Mathf.Max(0.0001f, Time.unscaledDeltaTime);
-            float instFps = 1f / dt;
-            _fpsSmooth = Mathf.Lerp(_fpsSmooth, instFps, 0.08f);
-
-            if (_isEvalDrawerOpen && _evalMetricsLabel != null && Time.unscaledTime - _lastMetricsUiUpdate > 0.25f)
-            {
-                _lastMetricsUiUpdate = Time.unscaledTime;
-                float ms = 1000f / Mathf.Max(1f, _fpsSmooth);
-                string mode = _isInVR ? "WebXR VR" : "Web Desktop";
-                _evalMetricsLabel.text = $"{mode}  |  {_fpsSmooth:F0} FPS ({ms:F1} ms)  |  Audio: {(_audioEnabled ? "ON" : "OFF")}  |  Esfera: {(_breathingOrb.IsVisible ? "ON" : "OFF")}";
-            }
-
             HandleDesktopShortcuts();
             HandleVRControllerShortcuts();
         }
@@ -123,34 +119,31 @@ namespace ArtExploration
         {
             if (_isInVR) return;
             Keyboard kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || string.IsNullOrEmpty(_activeCode)) return;
 
-            if (!string.IsNullOrEmpty(_activeCode))
+            if (kb.mKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
             {
-                if (kb.mKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
-                {
-                    ToggleEvaluatorDrawer();
-                }
-                else if (kb.bKey.wasPressedThisFrame)
-                {
-                    ToggleBreathingOrb();
-                }
-                else if (kb.aKey.wasPressedThisFrame)
-                {
-                    ToggleAudio();
-                }
-                else if (kb.hKey.wasPressedThisFrame)
-                {
-                    ShowMainMenu();
-                }
-                else if (kb.rightArrowKey.wasPressedThisFrame)
-                {
-                    StepScenario(1);
-                }
-                else if (kb.leftArrowKey.wasPressedThisFrame)
-                {
-                    StepScenario(-1);
-                }
+                ToggleScenarioMenu();
+            }
+            else if (kb.bKey.wasPressedThisFrame)
+            {
+                ToggleBreathingOrb();
+            }
+            else if (kb.aKey.wasPressedThisFrame)
+            {
+                ToggleAudio();
+            }
+            else if (kb.hKey.wasPressedThisFrame)
+            {
+                ShowMainMenu();
+            }
+            else if (kb.rightArrowKey.wasPressedThisFrame)
+            {
+                StepScenario(1);
+            }
+            else if (kb.leftArrowKey.wasPressedThisFrame)
+            {
+                StepScenario(-1);
             }
         }
 
@@ -168,7 +161,7 @@ namespace ArtExploration
             if (triggered && Time.unscaledTime - _lastVrToggleTime > 0.35f)
             {
                 _lastVrToggleTime = Time.unscaledTime;
-                ToggleEvaluatorDrawer();
+                ToggleScenarioMenu();
             }
         }
 
@@ -191,7 +184,7 @@ namespace ArtExploration
 
             if (_desktopLook != null)
             {
-                _desktopLook.SetLookEnabled(!_isInVR && !_isMenuOpen && !_isEvalDrawerOpen);
+                _desktopLook.SetLookEnabled(!_isInVR && !_isMainMenuOpen && !_isScenarioMenuOpen);
             }
 
             if (_mainCamera != null && !_isInVR)
@@ -216,7 +209,7 @@ namespace ArtExploration
                 _uiCanvas.worldCamera = _mainCamera;
                 _uiCanvasRect.sizeDelta = new Vector2(1280f, 760f);
                 _uiCanvasRect.localScale = Vector3.one * 0.00175f;
-                PositionWorldCanvasInFrontOfUser(2.15f, -0.05f);
+                PositionWorldCanvasInFrontOfUser(2.15f, -0.04f);
             }
             else
             {
@@ -256,14 +249,14 @@ namespace ArtExploration
         private void UpdateOverlayVisibility()
         {
             bool inScenario = !string.IsNullOrEmpty(_activeCode);
-            if (_mainMenuRoot != null) _mainMenuRoot.SetActive(_isMenuOpen);
-            if (_evalDrawerRoot != null) _evalDrawerRoot.SetActive(inScenario && !_isMenuOpen && _isEvalDrawerOpen);
-            if (_desktopHintPill != null) _desktopHintPill.SetActive(inScenario && !_isInVR && !_isMenuOpen && !_isEvalDrawerOpen);
-            if (_vrAnchorCanvasObj != null) _vrAnchorCanvasObj.SetActive(inScenario && _isInVR && !_isMenuOpen && !_isEvalDrawerOpen);
+            if (_mainMenuRoot != null) _mainMenuRoot.SetActive(_isMainMenuOpen);
+            if (_scenarioMenuRoot != null) _scenarioMenuRoot.SetActive(inScenario && !_isMainMenuOpen && _isScenarioMenuOpen);
+            if (_desktopMenuPill != null) _desktopMenuPill.SetActive(inScenario && !_isInVR && !_isMainMenuOpen && !_isScenarioMenuOpen);
+            if (_vrMenuAnchorObj != null) _vrMenuAnchorObj.SetActive(inScenario && _isInVR && !_isMainMenuOpen && !_isScenarioMenuOpen);
 
             if (_desktopLook != null)
             {
-                _desktopLook.SetLookEnabled(inScenario && !_isInVR && !_isMenuOpen && !_isEvalDrawerOpen);
+                _desktopLook.SetLookEnabled(inScenario && !_isInVR && !_isMainMenuOpen && !_isScenarioMenuOpen);
             }
         }
 
@@ -273,7 +266,7 @@ namespace ArtExploration
             ArtEvalScenarioInfo info = catalog.FindByCode(code);
             if (info == null)
             {
-                Debug.LogWarning($"[ArtEvalApp] Escenario no encontrado: {code}");
+                Debug.LogWarning($"[Serena] Scenario not found: {code}");
                 return;
             }
             StartCoroutine(LoadScenarioRoutine(info));
@@ -294,32 +287,32 @@ namespace ArtExploration
 
             if (!string.IsNullOrEmpty(_activeSceneName) && _activeSceneName != info.sceneName)
             {
-                Scene prev = SceneManager.GetSceneByName(_activeSceneName);
-                if (prev.IsValid() && prev.isLoaded)
+                Scene previousScene = SceneManager.GetSceneByName(_activeSceneName);
+                if (previousScene.IsValid() && previousScene.isLoaded)
                 {
-                    AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(prev);
+                    AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(previousScene);
                     while (unloadOp != null && !unloadOp.isDone) yield return null;
                 }
             }
 
-            Scene target = SceneManager.GetSceneByName(info.sceneName);
-            if (!target.IsValid() || !target.isLoaded)
+            Scene targetScene = SceneManager.GetSceneByName(info.sceneName);
+            if (!targetScene.IsValid() || !targetScene.isLoaded)
             {
                 AsyncOperation loadOp = SceneManager.LoadSceneAsync(info.sceneName, LoadSceneMode.Additive);
                 while (loadOp != null && !loadOp.isDone) yield return null;
-                target = SceneManager.GetSceneByName(info.sceneName);
+                targetScene = SceneManager.GetSceneByName(info.sceneName);
             }
 
-            if (target.IsValid() && target.isLoaded)
+            if (targetScene.IsValid() && targetScene.isLoaded)
             {
-                SceneManager.SetActiveScene(target);
+                SceneManager.SetActiveScene(targetScene);
                 DynamicGI.UpdateEnvironment();
             }
 
             _activeSceneName = info.sceneName;
             _activeCode = info.code;
-            _isMenuOpen = false;
-            _isEvalDrawerOpen = false;
+            _isMainMenuOpen = false;
+            _isScenarioMenuOpen = false;
 
             if (_desktopLook != null)
             {
@@ -332,7 +325,7 @@ namespace ArtExploration
             }
 
             EnsureAudioPlayback();
-            RefreshDrawerHighlight();
+            RefreshScenarioMenuHighlight();
             UpdateOverlayVisibility();
 
             _isLoadingScene = false;
@@ -350,24 +343,24 @@ namespace ArtExploration
 
             if (!string.IsNullOrEmpty(_activeSceneName))
             {
-                Scene prev = SceneManager.GetSceneByName(_activeSceneName);
-                if (prev.IsValid() && prev.isLoaded)
+                Scene previousScene = SceneManager.GetSceneByName(_activeSceneName);
+                if (previousScene.IsValid() && previousScene.isLoaded)
                 {
-                    AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(prev);
+                    AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(previousScene);
                     while (unloadOp != null && !unloadOp.isDone) yield return null;
                 }
             }
 
-            Scene hub = SceneManager.GetSceneByName("ArtEval_Menu");
-            if (hub.IsValid() && hub.isLoaded)
+            Scene menuScene = SceneManager.GetSceneByName("ArtEval_Menu");
+            if (menuScene.IsValid() && menuScene.isLoaded)
             {
-                SceneManager.SetActiveScene(hub);
+                SceneManager.SetActiveScene(menuScene);
             }
 
             _activeSceneName = null;
             _activeCode = null;
-            _isMenuOpen = true;
-            _isEvalDrawerOpen = false;
+            _isMainMenuOpen = true;
+            _isScenarioMenuOpen = false;
 
             if (_breathingOrb != null)
             {
@@ -379,27 +372,27 @@ namespace ArtExploration
 
             if (_isInVR)
             {
-                PositionWorldCanvasInFrontOfUser(2.15f, -0.05f);
+                PositionWorldCanvasInFrontOfUser(2.15f, -0.04f);
             }
 
             UpdateOverlayVisibility();
             _isLoadingScene = false;
         }
 
-        public void ToggleEvaluatorDrawer()
+        public void ToggleScenarioMenu()
         {
             if (string.IsNullOrEmpty(_activeCode)) return;
-            _isEvalDrawerOpen = !_isEvalDrawerOpen;
-            if (_isEvalDrawerOpen && _isInVR)
+            _isScenarioMenuOpen = !_isScenarioMenuOpen;
+            if (_isScenarioMenuOpen && _isInVR)
             {
-                PositionWorldCanvasInFrontOfUser(1.95f, -0.08f);
+                PositionWorldCanvasInFrontOfUser(1.95f, -0.06f);
             }
             UpdateOverlayVisibility();
         }
 
-        public void HideEvaluatorDrawer()
+        public void HideScenarioMenu()
         {
-            _isEvalDrawerOpen = false;
+            _isScenarioMenuOpen = false;
             UpdateOverlayVisibility();
         }
 
@@ -424,13 +417,6 @@ namespace ArtExploration
                 WebXRManager.Instance.ToggleVR();
             }
         }
-
-        // JS SendMessage hooks para pruebas automatizadas
-        public void SelectScenarioFromJS(string code) => SelectScenario(code);
-        public void ToggleEvaluatorMenuFromJS(string _) => ToggleEvaluatorDrawer();
-        public void ToggleBreathingOrbFromJS(string _) => ToggleBreathingOrb();
-        public void ToggleAudioFromJS(string _) => ToggleAudio();
-        public void ReturnToMainMenuFromJS(string _) => ShowMainMenu();
 
         private void EnsureAudioPlayback()
         {
@@ -461,21 +447,21 @@ namespace ArtExploration
             }
         }
 
-        private void RefreshDrawerHighlight()
+        private void RefreshScenarioMenuHighlight()
         {
-            if (_evalHeaderLabel != null && catalog != null)
+            if (_scenarioHeaderLabel != null && catalog != null)
             {
                 ArtEvalScenarioInfo info = catalog.FindByCode(_activeCode);
                 if (info != null)
                 {
-                    _evalHeaderLabel.text = $"{info.code} — {info.displayName}  ({info.familyName})";
+                    _scenarioHeaderLabel.text = $"{info.code}  ·  {info.displayName}";
                 }
             }
 
-            foreach (var kv in _drawerCardBackgrounds)
+            foreach (var pair in _quickSwitchBackgrounds)
             {
-                bool active = kv.Key == _activeCode;
-                kv.Value.color = active ? new Color(0.24f, 0.56f, 0.45f, 0.96f) : new Color(0.14f, 0.20f, 0.26f, 0.90f);
+                bool isActive = pair.Key == _activeCode;
+                pair.Value.color = isActive ? PaletteAccent : PaletteButton;
             }
         }
 
@@ -484,63 +470,63 @@ namespace ArtExploration
             EventSystem existing = FindAnyObjectByType<EventSystem>();
             if (existing != null) return;
 
-            var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            DontDestroyOnLoad(esGo);
+            var eventSystemObject = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            DontDestroyOnLoad(eventSystemObject);
         }
 
         private void BuildSharedRig()
         {
-            var rigGo = new GameObject("ArtEval_XRRig");
-            rigGo.transform.SetParent(transform, false);
-            rigGo.transform.position = SeatedEyePosition;
-            _xrRig = rigGo.transform;
+            var rigObject = new GameObject("Serena_XRRig");
+            rigObject.transform.SetParent(transform, false);
+            rigObject.transform.position = SeatedEyePosition;
+            _xrRig = rigObject.transform;
 
-            var offsetGo = new GameObject("Camera Offset");
-            offsetGo.transform.SetParent(_xrRig, false);
-            _cameraOffset = offsetGo.transform;
+            var offsetObject = new GameObject("Camera Offset");
+            offsetObject.transform.SetParent(_xrRig, false);
+            _cameraOffset = offsetObject.transform;
 
-            var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
-            camGo.tag = "MainCamera";
-            camGo.transform.SetParent(_cameraOffset, false);
+            var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            cameraObject.tag = "MainCamera";
+            cameraObject.transform.SetParent(_cameraOffset, false);
 
-            _mainCamera = camGo.GetComponent<Camera>();
+            _mainCamera = cameraObject.GetComponent<Camera>();
             _mainCamera.nearClipPlane = 0.08f;
             _mainCamera.farClipPlane = 260f;
             _mainCamera.fieldOfView = 60f;
             _mainCamera.clearFlags = CameraClearFlags.Skybox;
             _normalFov = _mainCamera.fieldOfView;
 
-            _desktopLook = camGo.AddComponent<ArtEvalDesktopLook>();
+            _desktopLook = cameraObject.AddComponent<ArtEvalDesktopLook>();
 
             _leftController = CreateController(_cameraOffset, "WebXR_LeftController", WebXRControllerHand.LEFT);
             _rightController = CreateController(_cameraOffset, "WebXR_RightController", WebXRControllerHand.RIGHT);
         }
 
-        private static WebXRController CreateController(Transform parent, string name, WebXRControllerHand hand)
+        private static WebXRController CreateController(Transform parent, string objectName, WebXRControllerHand hand)
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var ctrl = go.AddComponent<WebXRController>();
-            ctrl.hand = hand;
-            go.AddComponent<WebXRControllerPointer>();
-            return ctrl;
+            var controllerObject = new GameObject(objectName);
+            controllerObject.transform.SetParent(parent, false);
+            var controller = controllerObject.AddComponent<WebXRController>();
+            controller.hand = hand;
+            controllerObject.AddComponent<WebXRControllerPointer>();
+            return controller;
         }
 
         private void BuildSharedAudio()
         {
-            var ambGo = new GameObject("SharedAmbientAudio");
-            ambGo.transform.SetParent(transform, false);
-            _ambientSource = ambGo.AddComponent<AudioSource>();
+            var ambientObject = new GameObject("SharedAmbientAudio");
+            ambientObject.transform.SetParent(transform, false);
+            _ambientSource = ambientObject.AddComponent<AudioSource>();
             _ambientSource.loop = true;
             _ambientSource.playOnAwake = false;
             _ambientSource.spatialBlend = 0f;
             _ambientSource.volume = 0.58f;
             if (catalog != null) _ambientSource.clip = catalog.ambientForestClip;
 
-            var birdsGo = new GameObject("SharedSpatialBirdsAudio");
-            birdsGo.transform.SetParent(transform, false);
-            birdsGo.transform.position = new Vector3(4.5f, 3.8f, 6.0f);
-            _birdsSource = birdsGo.AddComponent<AudioSource>();
+            var birdsObject = new GameObject("SharedSpatialBirdsAudio");
+            birdsObject.transform.SetParent(transform, false);
+            birdsObject.transform.position = new Vector3(4.5f, 3.8f, 6.0f);
+            _birdsSource = birdsObject.AddComponent<AudioSource>();
             _birdsSource.loop = true;
             _birdsSource.playOnAwake = false;
             _birdsSource.spatialBlend = 0.85f;
@@ -552,24 +538,24 @@ namespace ArtExploration
 
         private void BuildSharedBreathingOrb()
         {
-            var orb = new GameObject("SharedBreathingOrb", typeof(MeshFilter), typeof(MeshRenderer));
-            orb.transform.SetParent(transform, false);
-            orb.transform.position = BreathingOrbPosition;
+            var orbObject = new GameObject("SharedBreathingOrb", typeof(MeshFilter), typeof(MeshRenderer));
+            orbObject.transform.SetParent(transform, false);
+            orbObject.transform.position = BreathingOrbPosition;
 
-            orb.GetComponent<MeshFilter>().sharedMesh = CreateProceduralSphereMesh(28, 18, 0.5f);
+            orbObject.GetComponent<MeshFilter>().sharedMesh = CreateProceduralSphereMesh(28, 18, 0.5f);
 
-            Renderer rend = orb.GetComponent<Renderer>();
-            if (rend != null)
+            Renderer orbRenderer = orbObject.GetComponent<Renderer>();
+            if (orbRenderer != null)
             {
-                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rend.receiveShadows = false;
+                orbRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                orbRenderer.receiveShadows = false;
                 if (catalog != null && catalog.breathingOrbMaterial != null)
                 {
-                    rend.sharedMaterial = catalog.breathingOrbMaterial;
+                    orbRenderer.sharedMaterial = catalog.breathingOrbMaterial;
                 }
             }
 
-            _breathingOrb = orb.AddComponent<ArtEvalBreathingOrb>();
+            _breathingOrb = orbObject.AddComponent<ArtEvalBreathingOrb>();
             _breathingOrb.SetScenarioActive(false);
         }
 
@@ -592,15 +578,15 @@ namespace ArtExploration
                 {
                     float u = lon / (float)lonSegments;
                     float theta = u * Mathf.PI * 2f;
-                    var n = new Vector3(Mathf.Cos(theta) * sinPhi, cosPhi, Mathf.Sin(theta) * sinPhi);
-                    normals[idx] = n;
-                    vertices[idx] = n * radius;
+                    var normal = new Vector3(Mathf.Cos(theta) * sinPhi, cosPhi, Mathf.Sin(theta) * sinPhi);
+                    normals[idx] = normal;
+                    vertices[idx] = normal * radius;
                     uvs[idx] = new Vector2(u, 1f - v);
                     idx++;
                 }
             }
 
-            var tris = new int[lonSegments * latSegments * 6];
+            var triangles = new int[lonSegments * latSegments * 6];
             int t = 0;
             for (int lat = 0; lat < latSegments; lat++)
             {
@@ -608,8 +594,12 @@ namespace ArtExploration
                 {
                     int a = lat * (lonSegments + 1) + lon;
                     int b = a + lonSegments + 1;
-                    tris[t++] = a; tris[t++] = a + 1; tris[t++] = b;
-                    tris[t++] = b; tris[t++] = a + 1; tris[t++] = b + 1;
+                    triangles[t++] = a;
+                    triangles[t++] = a + 1;
+                    triangles[t++] = b;
+                    triangles[t++] = b;
+                    triangles[t++] = a + 1;
+                    triangles[t++] = b + 1;
                 }
             }
 
@@ -617,31 +607,31 @@ namespace ArtExploration
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.uv = uvs;
-            mesh.triangles = tris;
+            mesh.triangles = triangles;
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        private void BuildEvaluatorUI()
+        private void BuildUserInterface()
         {
-            var canvasGo = new GameObject("ArtEval_UICanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
+            var canvasObject = new GameObject("Serena_UICanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasObject.transform.SetParent(transform, false);
 
-            _uiCanvas = canvasGo.GetComponent<Canvas>();
+            _uiCanvas = canvasObject.GetComponent<Canvas>();
             _uiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _uiCanvas.sortingOrder = 10;
 
-            CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
+            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 760f);
             scaler.matchWidthOrHeight = 0f;
 
-            _uiCanvasRect = canvasGo.GetComponent<RectTransform>();
+            _uiCanvasRect = canvasObject.GetComponent<RectTransform>();
 
-            BuildMainMenuPanel(canvasGo.transform);
-            BuildEvaluatorDrawer(canvasGo.transform);
-            BuildDesktopHintPill(canvasGo.transform);
-            BuildVRDiscreetAnchor();
+            BuildMainMenuPanel(canvasObject.transform);
+            BuildScenarioMenuPanel(canvasObject.transform);
+            BuildDesktopMenuPill(canvasObject.transform);
+            BuildVRDiscreetMenuAnchor();
             RefreshControlLabels();
         }
 
@@ -649,38 +639,148 @@ namespace ArtExploration
         {
             _mainMenuRoot = CreateUIObject("MainMenuPanel", parent);
             StretchFull(_mainMenuRoot.GetComponent<RectTransform>());
-            Image bg = _mainMenuRoot.AddComponent<Image>();
-            bg.color = new Color(0.05f, 0.08f, 0.11f, 0.94f);
+            Image backdrop = _mainMenuRoot.AddComponent<Image>();
+            backdrop.color = PaletteBackdrop;
 
-            var title = CreateText("Title", _mainMenuRoot.transform, "Evaluación Artística VR — Selección de Escenario (12 Alternativas)", 26, FontStyles.Bold, new Color(0.93f, 0.97f, 0.98f));
-            RectTransform titleRt = title.rectTransform;
-            titleRt.anchorMin = new Vector2(0.04f, 0.91f);
-            titleRt.anchorMax = new Vector2(0.76f, 0.98f);
-            titleRt.offsetMin = Vector2.zero;
-            titleRt.offsetMax = Vector2.zero;
-            title.alignment = TextAlignmentOptions.MidlineLeft;
+            // Serena header
+            TextMeshProUGUI brandTitle = CreateText("BrandTitle", _mainMenuRoot.transform, "Serena", 36, FontStyles.Bold, PaletteTitle);
+            SetAnchors(brandTitle.rectTransform, new Vector2(0.05f, 0.89f), new Vector2(0.50f, 0.97f));
+            brandTitle.alignment = TextAlignmentOptions.MidlineLeft;
 
-            var subtitle = CreateText("Subtitle", _mainMenuRoot.transform, "Misma cámara sentada, esfera respiratoria 0.1 Hz y audio ambiental CC0. En observación: [M] Menú · [B] Esfera · [A] Audio · Arrastrar para mirar", 14, FontStyles.Normal, new Color(0.68f, 0.78f, 0.83f));
-            RectTransform subRt = subtitle.rectTransform;
-            subRt.anchorMin = new Vector2(0.04f, 0.865f);
-            subRt.anchorMax = new Vector2(0.96f, 0.91f);
-            subRt.offsetMin = Vector2.zero;
-            subRt.offsetMax = Vector2.zero;
-            subtitle.alignment = TextAlignmentOptions.MidlineLeft;
+            TextMeshProUGUI brandSubtitle = CreateText("BrandSubtitle", _mainMenuRoot.transform, "Experiencia de relajación inmersiva", 17, FontStyles.Normal, PaletteSubtitle);
+            SetAnchors(brandSubtitle.rectTransform, new Vector2(0.05f, 0.845f), new Vector2(0.65f, 0.895f));
+            brandSubtitle.alignment = TextAlignmentOptions.MidlineLeft;
 
-            // Grid 4 rows (families A..D) x 3 columns (variants 1..3)
-            var gridObj = CreateUIObject("ScenarioGrid", _mainMenuRoot.transform);
-            RectTransform gridRt = gridObj.GetComponent<RectTransform>();
-            gridRt.anchorMin = new Vector2(0.04f, 0.04f);
-            gridRt.anchorMax = new Vector2(0.96f, 0.855f);
-            gridRt.offsetMin = Vector2.zero;
-            gridRt.offsetMax = Vector2.zero;
+            TextMeshProUGUI promptText = CreateText("PromptHint", _mainMenuRoot.transform, "Elige un entorno natural para comenzar", 14.5f, FontStyles.Normal, PaletteCategory);
+            SetAnchors(promptText.rectTransform, new Vector2(0.58f, 0.86f), new Vector2(0.95f, 0.94f));
+            promptText.alignment = TextAlignmentOptions.MidlineRight;
 
-            GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
+            // Category 1: Bosques naturales estilizados (C1, C2, C3)
+            BuildCategorySection(
+                _mainMenuRoot.transform,
+                "SectionStylized",
+                "Bosques naturales estilizados",
+                "C",
+                new Vector2(0.05f, 0.455f),
+                new Vector2(0.95f, 0.825f));
+
+            // Category 2: Paisajes low-poly (A1, A2, A3)
+            BuildCategorySection(
+                _mainMenuRoot.transform,
+                "SectionLowPoly",
+                "Paisajes low-poly",
+                "A",
+                new Vector2(0.05f, 0.055f),
+                new Vector2(0.95f, 0.425f));
+        }
+
+        private void BuildCategorySection(Transform parent, string sectionName, string sectionTitle, string familyKey, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            GameObject section = CreateUIObject(sectionName, parent);
+            SetAnchors(section.GetComponent<RectTransform>(), anchorMin, anchorMax);
+
+            TextMeshProUGUI header = CreateText("CategoryHeader", section.transform, sectionTitle, 17, FontStyles.Bold, PaletteCategory);
+            SetAnchors(header.rectTransform, new Vector2(0f, 0.84f), new Vector2(1f, 1f));
+            header.alignment = TextAlignmentOptions.MidlineLeft;
+
+            GameObject row = CreateUIObject("CardsRow", section.transform);
+            SetAnchors(row.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(1f, 0.82f));
+
+            HorizontalLayoutGroup layout = row.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 22f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+
+            if (catalog == null) return;
+            for (int i = 0; i < catalog.scenarios.Count; i++)
+            {
+                ArtEvalScenarioInfo info = catalog.scenarios[i];
+                if (info.family == familyKey)
+                {
+                    CreateScenarioCard(row.transform, info);
+                }
+            }
+        }
+
+        private void CreateScenarioCard(Transform parent, ArtEvalScenarioInfo info)
+        {
+            const float cardWidth = 368f;
+            const float cardHeight = 226f;
+
+            GameObject card = CreateUIObject($"Card_{info.code}", parent);
+            RectTransform cardRect = card.GetComponent<RectTransform>();
+            cardRect.sizeDelta = new Vector2(cardWidth, cardHeight);
+
+            Image cardBg = card.AddComponent<Image>();
+            cardBg.color = PaletteCard;
+
+            Button button = card.AddComponent<Button>();
+            button.targetGraphic = cardBg;
+            string codeCopy = info.code;
+            button.onClick.AddListener(() => SelectScenario(codeCopy));
+
+            BoxCollider collider = card.AddComponent<BoxCollider>();
+            collider.size = new Vector3(cardWidth, cardHeight, 10f);
+            collider.enabled = false;
+            _vrUiColliders.Add(collider);
+
+            // Top thumbnail preview
+            GameObject thumbObject = CreateUIObject("Thumbnail", card.transform);
+            SetAnchors(thumbObject.GetComponent<RectTransform>(), new Vector2(0.03f, 0.27f), new Vector2(0.97f, 0.955f));
+            Image thumbImage = thumbObject.AddComponent<Image>();
+            thumbImage.preserveAspect = false;
+            if (info.thumbnail != null)
+            {
+                thumbImage.sprite = info.thumbnail;
+                thumbImage.color = Color.white;
+            }
+            else
+            {
+                thumbImage.color = new Color(0.20f, 0.32f, 0.27f, 1f);
+            }
+
+            // Bottom bar with scenario badge + Spanish name
+            GameObject badgeObject = CreateUIObject("CodeBadge", card.transform);
+            SetAnchors(badgeObject.GetComponent<RectTransform>(), new Vector2(0.035f, 0.065f), new Vector2(0.185f, 0.215f));
+            Image badgeBg = badgeObject.AddComponent<Image>();
+            badgeBg.color = PaletteBadge;
+
+            TextMeshProUGUI badgeText = CreateText("CodeLabel", badgeObject.transform, info.code, 15, FontStyles.Bold, PaletteTitle);
+            StretchFull(badgeText.rectTransform);
+            badgeText.alignment = TextAlignmentOptions.Center;
+
+            TextMeshProUGUI nameText = CreateText("ScenarioName", card.transform, info.displayName, 16.5f, FontStyles.Bold, PaletteTitle);
+            SetAnchors(nameText.rectTransform, new Vector2(0.215f, 0.04f), new Vector2(0.965f, 0.24f));
+            nameText.alignment = TextAlignmentOptions.MidlineLeft;
+            nameText.textWrappingMode = TextWrappingModes.Normal;
+        }
+
+        private void BuildScenarioMenuPanel(Transform parent)
+        {
+            _scenarioMenuRoot = CreateUIObject("ScenarioMenuPanel", parent);
+            SetAnchors(_scenarioMenuRoot.GetComponent<RectTransform>(), new Vector2(0.11f, 0.20f), new Vector2(0.89f, 0.80f));
+
+            Image bg = _scenarioMenuRoot.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.13f, 0.11f, 0.93f);
+
+            TextMeshProUGUI brandMini = CreateText("BrandMini", _scenarioMenuRoot.transform, "Serena", 15, FontStyles.Bold, PaletteCategory);
+            SetAnchors(brandMini.rectTransform, new Vector2(0.045f, 0.87f), new Vector2(0.40f, 0.95f));
+            brandMini.alignment = TextAlignmentOptions.MidlineLeft;
+
+            _scenarioHeaderLabel = CreateText("ActiveScenarioHeader", _scenarioMenuRoot.transform, "Entorno actual", 23, FontStyles.Bold, PaletteTitle);
+            SetAnchors(_scenarioHeaderLabel.rectTransform, new Vector2(0.045f, 0.75f), new Vector2(0.955f, 0.87f));
+            _scenarioHeaderLabel.alignment = TextAlignmentOptions.MidlineLeft;
+
+            // Quick switch buttons for all 6 scenarios (2 rows of 3)
+            GameObject switchGrid = CreateUIObject("ScenarioSwitchGrid", _scenarioMenuRoot.transform);
+            SetAnchors(switchGrid.GetComponent<RectTransform>(), new Vector2(0.045f, 0.29f), new Vector2(0.955f, 0.72f));
+
+            GridLayoutGroup grid = switchGrid.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 3;
-            grid.cellSize = new Vector2(360f, 140f);
-            grid.spacing = new Vector2(16f, 12f);
+            grid.cellSize = new Vector2(286f, 82f);
+            grid.spacing = new Vector2(14f, 12f);
             grid.childAlignment = TextAnchor.MiddleCenter;
 
             if (catalog != null)
@@ -688,190 +788,73 @@ namespace ArtExploration
                 for (int i = 0; i < catalog.scenarios.Count; i++)
                 {
                     ArtEvalScenarioInfo info = catalog.scenarios[i];
-                    CreateScenarioCard(gridObj.transform, info);
-                }
-            }
-        }
-
-        private void CreateScenarioCard(Transform parent, ArtEvalScenarioInfo info)
-        {
-            GameObject card = CreateUIObject($"Card_{info.code}", parent);
-            Image cardBg = card.AddComponent<Image>();
-            cardBg.color = new Color(0.11f, 0.16f, 0.21f, 0.95f);
-
-            Button btn = card.AddComponent<Button>();
-            btn.targetGraphic = cardBg;
-            string codeCopy = info.code;
-            btn.onClick.AddListener(() => SelectScenario(codeCopy));
-
-            BoxCollider col = card.AddComponent<BoxCollider>();
-            col.size = new Vector3(370f, 146f, 10f);
-            col.enabled = false;
-            _vrUiColliders.Add(col);
-
-            // Thumbnail on left
-            GameObject thumbObj = CreateUIObject("Thumb", card.transform);
-            RectTransform thumbRt = thumbObj.GetComponent<RectTransform>();
-            thumbRt.anchorMin = new Vector2(0.02f, 0.08f);
-            thumbRt.anchorMax = new Vector2(0.49f, 0.92f);
-            thumbRt.offsetMin = Vector2.zero;
-            thumbRt.offsetMax = Vector2.zero;
-            Image thumbImg = thumbObj.AddComponent<Image>();
-            thumbImg.preserveAspect = true;
-            if (info.thumbnail != null)
-            {
-                thumbImg.sprite = info.thumbnail;
-                thumbImg.color = Color.white;
-            }
-            else
-            {
-                thumbImg.color = new Color(0.18f, 0.29f, 0.24f, 1f);
-            }
-
-            // Text info on right
-            var codeTxt = CreateText("Code", card.transform, $"{info.code}  ·  {info.familyName}", 13, FontStyles.Bold, new Color(0.56f, 0.87f, 0.74f));
-            RectTransform codeRt = codeTxt.rectTransform;
-            codeRt.anchorMin = new Vector2(0.515f, 0.68f);
-            codeRt.anchorMax = new Vector2(0.97f, 0.92f);
-            codeRt.offsetMin = Vector2.zero;
-            codeRt.offsetMax = Vector2.zero;
-            codeTxt.alignment = TextAlignmentOptions.MidlineLeft;
-
-            var nameTxt = CreateText("Name", card.transform, info.displayName, 16, FontStyles.Bold, Color.white);
-            RectTransform nameRt = nameTxt.rectTransform;
-            nameRt.anchorMin = new Vector2(0.515f, 0.34f);
-            nameRt.anchorMax = new Vector2(0.97f, 0.70f);
-            nameRt.offsetMin = Vector2.zero;
-            nameRt.offsetMax = Vector2.zero;
-            nameTxt.alignment = TextAlignmentOptions.TopLeft;
-            nameTxt.textWrappingMode = TextWrappingModes.Normal;
-
-            var descTxt = CreateText("Summary", card.transform, info.summary, 11.5f, FontStyles.Normal, new Color(0.74f, 0.82f, 0.86f));
-            RectTransform descRt = descTxt.rectTransform;
-            descRt.anchorMin = new Vector2(0.515f, 0.07f);
-            descRt.anchorMax = new Vector2(0.97f, 0.36f);
-            descRt.offsetMin = Vector2.zero;
-            descRt.offsetMax = Vector2.zero;
-            descTxt.alignment = TextAlignmentOptions.TopLeft;
-            descTxt.textWrappingMode = TextWrappingModes.Normal;
-        }
-
-        private void BuildEvaluatorDrawer(Transform parent)
-        {
-            _evalDrawerRoot = CreateUIObject("EvaluatorDrawer", parent);
-            RectTransform drawerRt = _evalDrawerRoot.GetComponent<RectTransform>();
-            drawerRt.anchorMin = new Vector2(0.08f, 0.14f);
-            drawerRt.anchorMax = new Vector2(0.92f, 0.86f);
-            drawerRt.offsetMin = Vector2.zero;
-            drawerRt.offsetMax = Vector2.zero;
-
-            Image bg = _evalDrawerRoot.AddComponent<Image>();
-            bg.color = new Color(0.06f, 0.10f, 0.13f, 0.92f);
-
-            _evalHeaderLabel = CreateText("Header", _evalDrawerRoot.transform, "Escenario activo", 22, FontStyles.Bold, Color.white);
-            RectTransform hRt = _evalHeaderLabel.rectTransform;
-            hRt.anchorMin = new Vector2(0.04f, 0.84f);
-            hRt.anchorMax = new Vector2(0.96f, 0.95f);
-            hRt.offsetMin = Vector2.zero;
-            hRt.offsetMax = Vector2.zero;
-            _evalHeaderLabel.alignment = TextAlignmentOptions.MidlineLeft;
-
-            _evalMetricsLabel = CreateText("Metrics", _evalDrawerRoot.transform, "", 14, FontStyles.Normal, new Color(0.66f, 0.84f, 0.78f));
-            RectTransform mRt = _evalMetricsLabel.rectTransform;
-            mRt.anchorMin = new Vector2(0.04f, 0.76f);
-            mRt.anchorMax = new Vector2(0.96f, 0.84f);
-            mRt.offsetMin = Vector2.zero;
-            mRt.offsetMax = Vector2.zero;
-            _evalMetricsLabel.alignment = TextAlignmentOptions.MidlineLeft;
-
-            // Quick switch 12 buttons (4x3 compact grid)
-            GameObject switchGrid = CreateUIObject("QuickSwitchGrid", _evalDrawerRoot.transform);
-            RectTransform sgRt = switchGrid.GetComponent<RectTransform>();
-            sgRt.anchorMin = new Vector2(0.04f, 0.30f);
-            sgRt.anchorMax = new Vector2(0.96f, 0.73f);
-            sgRt.offsetMin = Vector2.zero;
-            sgRt.offsetMax = Vector2.zero;
-
-            GridLayoutGroup gl = switchGrid.AddComponent<GridLayoutGroup>();
-            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            gl.constraintCount = 6;
-            gl.cellSize = new Vector2(132f, 86f);
-            gl.spacing = new Vector2(10f, 10f);
-            gl.childAlignment = TextAnchor.MiddleCenter;
-
-            if (catalog != null)
-            {
-                for (int i = 0; i < catalog.scenarios.Count; i++)
-                {
-                    ArtEvalScenarioInfo info = catalog.scenarios[i];
                     string codeCopy = info.code;
-                    Button b = CreateButton($"Btn_{info.code}", switchGrid.transform, $"{info.code}\n<size=11>{ShortLabel(info.displayName)}</size>", 16, new Vector2(132f, 86f), () => SelectScenario(codeCopy), out Image bImg, out _);
-                    _drawerCardBackgrounds[info.code] = bImg;
+                    string label = $"<b>{info.code}</b>  ·  {info.displayName}";
+                    CreateButton($"Switch_{info.code}", switchGrid.transform, label, 15, new Vector2(286f, 82f), () => SelectScenario(codeCopy), out Image btnImage, out _);
+                    _quickSwitchBackgrounds[info.code] = btnImage;
                 }
             }
 
-            // Bottom action controls row
-            GameObject actions = CreateUIObject("ActionRow", _evalDrawerRoot.transform);
-            RectTransform aRt = actions.GetComponent<RectTransform>();
-            aRt.anchorMin = new Vector2(0.04f, 0.06f);
-            aRt.anchorMax = new Vector2(0.96f, 0.25f);
-            aRt.offsetMin = Vector2.zero;
-            aRt.offsetMax = Vector2.zero;
+            // Bottom controls row
+            GameObject actions = CreateUIObject("ControlsRow", _scenarioMenuRoot.transform);
+            SetAnchors(actions.GetComponent<RectTransform>(), new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.24f));
 
-            HorizontalLayoutGroup hl = actions.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 10f;
-            hl.childAlignment = TextAnchor.MiddleCenter;
-            hl.childControlWidth = false;
-            hl.childControlHeight = false;
+            HorizontalLayoutGroup rowLayout = actions.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.childAlignment = TextAnchor.MiddleCenter;
+            rowLayout.childControlWidth = false;
+            rowLayout.childControlHeight = false;
 
-            CreateButton("BtnPrev", actions.transform, "< Anterior", 15, new Vector2(118f, 52f), () => StepScenario(-1), out _, out _);
-            CreateButton("BtnNext", actions.transform, "Siguiente >", 15, new Vector2(118f, 52f), () => StepScenario(1), out _, out _);
-            CreateButton("BtnOrb", actions.transform, "Esfera: Visible", 15, new Vector2(142f, 52f), ToggleBreathingOrb, out _, out _orbToggleLabel);
-            CreateButton("BtnAudio", actions.transform, "Audio: Activo", 15, new Vector2(136f, 52f), ToggleAudio, out _, out _audioToggleLabel);
-            CreateButton("BtnHome", actions.transform, "Menú Principal", 15, new Vector2(140f, 52f), ShowMainMenu, out _, out _);
-            Button exitBtn = CreateButton("BtnExitVR", actions.transform, "Salir de VR", 15, new Vector2(118f, 52f), RequestExitVR, out Image exitImg, out _);
-            exitImg.color = new Color(0.45f, 0.16f, 0.18f, 0.94f);
-            _exitVRButtonObj = exitBtn.gameObject;
-            CreateButton("BtnClose", actions.transform, "Ocultar", 15, new Vector2(104f, 52f), HideEvaluatorDrawer, out Image closeImg, out _);
-            closeImg.color = new Color(0.18f, 0.34f, 0.28f, 0.94f);
+            CreateButton("BtnPrevious", actions.transform, "Anterior", 14.5f, new Vector2(102f, 50f), () => StepScenario(-1), out _, out _);
+            CreateButton("BtnNext", actions.transform, "Siguiente", 14.5f, new Vector2(106f, 50f), () => StepScenario(1), out _, out _);
+            CreateButton("BtnOrb", actions.transform, "Esfera: Visible", 14.5f, new Vector2(146f, 50f), ToggleBreathingOrb, out _, out _orbToggleLabel);
+            CreateButton("BtnAudio", actions.transform, "Audio: Activo", 14.5f, new Vector2(140f, 50f), ToggleAudio, out _, out _audioToggleLabel);
+            CreateButton("BtnMainMenu", actions.transform, "Volver al menú", 14.5f, new Vector2(144f, 50f), ShowMainMenu, out _, out _);
 
-            _evalDrawerRoot.SetActive(false);
+            Button exitVRButton = CreateButton("BtnExitVR", actions.transform, "Salir de VR", 14.5f, new Vector2(114f, 50f), RequestExitVR, out Image exitImg, out _);
+            exitImg.color = PaletteExitVR;
+            _exitVRButtonObj = exitVRButton.gameObject;
+
+            CreateButton("BtnContinue", actions.transform, "Continuar", 14.5f, new Vector2(114f, 50f), HideScenarioMenu, out Image continueImg, out _);
+            continueImg.color = PaletteAccent;
+
+            _scenarioMenuRoot.SetActive(false);
         }
 
-        private void BuildDesktopHintPill(Transform parent)
+        private void BuildDesktopMenuPill(Transform parent)
         {
-            Button btn = CreateButton("DesktopHintPill", parent, "Menú [M]", 14, new Vector2(112f, 36f), ToggleEvaluatorDrawer, out Image img, out _);
-            img.color = new Color(0.08f, 0.13f, 0.17f, 0.48f);
-            RectTransform rt = btn.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0f, 0f);
-            rt.anchoredPosition = new Vector2(18f, 18f);
-            _desktopHintPill = btn.gameObject;
-            _desktopHintPill.SetActive(false);
+            Button pillButton = CreateButton("DesktopMenuPill", parent, "Menú", 14.5f, new Vector2(96f, 38f), ToggleScenarioMenu, out Image pillBg, out _);
+            pillBg.color = new Color(0.11f, 0.18f, 0.15f, 0.56f);
+            RectTransform rt = pillButton.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.zero;
+            rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(20f, 20f);
+            _desktopMenuPill = pillButton.gameObject;
+            _desktopMenuPill.SetActive(false);
         }
 
-        private void BuildVRDiscreetAnchor()
+        private void BuildVRDiscreetMenuAnchor()
         {
-            // Pequeño botón discreto en la zona inferior del campo visual (-28° bajo el horizonte)
-            // para abrir el menú dentro de VR con el gatillo si el evaluador no usa el botón B/Grip.
-            _vrAnchorCanvasObj = new GameObject("VR_DiscreetMenuAnchor", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            _vrAnchorCanvasObj.transform.SetParent(_xrRig, false);
+            // Discreet low-gaze anchor (~28 deg below horizon) so VR users can open the menu
+            // with Trigger if they prefer not to press controller Button B / Grip / Thumbstick.
+            _vrMenuAnchorObj = new GameObject("VR_DiscreetMenuAnchor", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            _vrMenuAnchorObj.transform.SetParent(_xrRig, false);
 
-            Canvas c = _vrAnchorCanvasObj.GetComponent<Canvas>();
-            c.renderMode = RenderMode.WorldSpace;
-            c.worldCamera = _mainCamera;
+            Canvas anchorCanvas = _vrMenuAnchorObj.GetComponent<Canvas>();
+            anchorCanvas.renderMode = RenderMode.WorldSpace;
+            anchorCanvas.worldCamera = _mainCamera;
 
-            RectTransform rt = _vrAnchorCanvasObj.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(180f, 54f);
+            RectTransform rt = _vrMenuAnchorObj.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(170f, 54f);
             rt.localScale = Vector3.one * 0.0014f;
             rt.localPosition = new Vector3(0f, -0.78f, 1.55f);
             rt.localRotation = Quaternion.Euler(26f, 0f, 0f);
 
-            Button btn = CreateButton("VRAnchorBtn", _vrAnchorCanvasObj.transform, "Menú", 22, new Vector2(180f, 54f), ToggleEvaluatorDrawer, out Image img, out _);
-            img.color = new Color(0.08f, 0.13f, 0.17f, 0.55f);
-            StretchFull(btn.GetComponent<RectTransform>());
-            _vrAnchorCanvasObj.SetActive(false);
+            Button anchorBtn = CreateButton("VRMenuAnchorBtn", _vrMenuAnchorObj.transform, "Menú", 22, new Vector2(170f, 54f), ToggleScenarioMenu, out Image anchorImg, out _);
+            anchorImg.color = new Color(0.11f, 0.18f, 0.15f, 0.58f);
+            StretchFull(anchorBtn.GetComponent<RectTransform>());
+            _vrMenuAnchorObj.SetActive(false);
         }
 
         private Button CreateButton(string name, Transform parent, string label, float fontSize, Vector2 size, UnityEngine.Events.UnityAction onClick, out Image bgImage, out TextMeshProUGUI textComponent)
@@ -881,22 +864,22 @@ namespace ArtExploration
             rt.sizeDelta = size;
 
             bgImage = go.AddComponent<Image>();
-            bgImage.color = new Color(0.15f, 0.22f, 0.28f, 0.92f);
+            bgImage.color = PaletteButton;
 
-            Button btn = go.AddComponent<Button>();
-            btn.targetGraphic = bgImage;
-            btn.onClick.AddListener(onClick);
+            Button button = go.AddComponent<Button>();
+            button.targetGraphic = bgImage;
+            button.onClick.AddListener(onClick);
 
-            BoxCollider col = go.AddComponent<BoxCollider>();
-            col.size = new Vector3(size.x, size.y, 10f);
-            col.enabled = false;
-            _vrUiColliders.Add(col);
+            BoxCollider collider = go.AddComponent<BoxCollider>();
+            collider.size = new Vector3(size.x, size.y, 10f);
+            collider.enabled = false;
+            _vrUiColliders.Add(collider);
 
-            textComponent = CreateText("Label", go.transform, label, fontSize, FontStyles.Normal, Color.white);
-            StretchFull(textComponent.rectTransform);
+            textComponent = CreateText("Label", go.transform, label, fontSize, FontStyles.Normal, PaletteTitle);
+            SetAnchors(textComponent.rectTransform, new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.94f));
             textComponent.alignment = TextAlignmentOptions.Center;
             textComponent.textWrappingMode = TextWrappingModes.Normal;
-            return btn;
+            return button;
         }
 
         private static GameObject CreateUIObject(string name, Transform parent)
@@ -924,16 +907,15 @@ namespace ArtExploration
 
         private static void StretchFull(RectTransform rt)
         {
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
+            SetAnchors(rt, Vector2.zero, Vector2.one);
         }
 
-        private static string ShortLabel(string full)
+        private static void SetAnchors(RectTransform rt, Vector2 min, Vector2 max)
         {
-            if (string.IsNullOrEmpty(full) || full.Length <= 18) return full;
-            return full.Substring(0, 17) + "…";
+            rt.anchorMin = min;
+            rt.anchorMax = max;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
         }
 
         private static void NotifyBrowserVRState(bool isInVR)

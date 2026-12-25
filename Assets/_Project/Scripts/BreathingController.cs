@@ -13,7 +13,7 @@ public class BreathingController : MonoBehaviour
     [SerializeField] private float maxScale = 1.5f;
     [SerializeField] private float visibilityFadeDuration = 3.0f;
 
-    // Expone la duración de ciclo configurada (solo lectura) para que los registros reflejen el parámetro real.
+    // Exposes configured cycle duration (read-only) so logs reflect the actual parameter.
     public float CycleDurationSeconds => cycleDurationSeconds;
 
     public event Action<string> OnBreathPhaseChanged;
@@ -84,7 +84,7 @@ public class BreathingController : MonoBehaviour
 
         while (_isRunning)
         {
-            // Deriva la fase desde tiempo real monotónico para evitar deriva acumulada respecto al DataLogger.
+            // Derive phase from monotonic realtime to avoid cumulative drift relative to DataLogger.
             float elapsed = Time.realtimeSinceStartup - startRealtime;
             float cycleTimer = elapsed % safeCycleDuration;
 
@@ -95,7 +95,7 @@ public class BreathingController : MonoBehaviour
                 OnBreathPhaseChanged?.Invoke(currentPhase);
             }
 
-            // Curva suave de 0 -> 1 -> 0 a lo largo de safeCycleDuration (0.1 Hz por defecto)
+            // Smooth cosine curve 0 -> 1 -> 0 over safeCycleDuration (0.1 Hz by default)
             float normalizedPhase = cycleTimer / safeCycleDuration;
             float wave = 0.5f - 0.5f * Mathf.Cos(normalizedPhase * Mathf.PI * 2f);
             _currentBaseScale = Mathf.Lerp(minScale, maxScale, wave);
@@ -124,7 +124,7 @@ public class BreathingController : MonoBehaviour
 
                 if (!_isRunning)
                 {
-                    // Conserva la última escala alcanzada al detener la guía para evitar saltos visuales abruptos.
+                    // Preserve last reached scale when stopping the guide to prevent abrupt visual jumps.
                     breathingGuideTransform.localScale = Vector3.one * (fadeStartBaseScale * _visibilityMultiplier);
                 }
 

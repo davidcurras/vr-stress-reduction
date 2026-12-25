@@ -3,8 +3,8 @@ using UnityEngine.UI;
 using WebXR;
 
 /// <summary>
-/// Puntero láser liviano para interactuar con botones World Space en modo WebXR inmersivo
-/// utilizando los mandos del visor (Trigger o Botón A) o gesto de pinza en hand tracking.
+/// Lightweight laser pointer for interacting with World Space UI buttons in immersive WebXR
+/// using headset controllers (Trigger or Button A) or hand-tracking pinch.
 /// </summary>
 [RequireComponent(typeof(WebXRController))]
 public class WebXRControllerPointer : MonoBehaviour
@@ -143,7 +143,7 @@ public class WebXRControllerPointer : MonoBehaviour
         _lineRenderer.receiveShadows = false;
         _lineRenderer.enabled = false;
 
-        // Sprites/Default siempre está incluido en GraphicsSettings (evita shader stripping en WebGL) y soporta color de vértice en LineRenderer.
+        // Sprites/Default is always included in GraphicsSettings (prevents WebGL shader stripping) and supports LineRenderer vertex colors.
         Shader shader = Shader.Find("Sprites/Default");
         if (shader == null)
         {

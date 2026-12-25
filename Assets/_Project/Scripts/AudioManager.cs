@@ -42,7 +42,7 @@ public class AudioManager : MonoBehaviour
             ambientLoopSource.volume = _initialAmbientVolume;
             if (ambientLoopSource.clip == null)
             {
-                Debug.LogWarning("[AudioManager] ambientLoopSource no tiene AudioClip asignado.");
+                Debug.LogWarning("[AudioManager] ambientLoopSource has no AudioClip assigned.");
             }
             else if (!ambientLoopSource.isPlaying)
             {
@@ -51,7 +51,7 @@ public class AudioManager : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning("[AudioManager] ambientLoopSource no está asignado en la escena.");
+            Debug.LogWarning("[AudioManager] ambientLoopSource is not assigned in the scene.");
         }
 
         if (spatialBirdsSource != null)
@@ -59,7 +59,7 @@ public class AudioManager : MonoBehaviour
             spatialBirdsSource.volume = _initialSpatialVolume;
             if (spatialBirdsSource.clip == null)
             {
-                Debug.LogWarning("[AudioManager] spatialBirdsSource no tiene AudioClip asignado.");
+                Debug.LogWarning("[AudioManager] spatialBirdsSource has no AudioClip assigned.");
             }
             else if (!spatialBirdsSource.isPlaying)
             {
@@ -68,7 +68,7 @@ public class AudioManager : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning("[AudioManager] spatialBirdsSource no está asignado en la escena.");
+            Debug.LogWarning("[AudioManager] spatialBirdsSource is not assigned in the scene.");
         }
     }
 
