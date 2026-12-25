@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="description" content="Serena — Experiencia de relajación inmersiva en realidad virtual y web.">
+    <meta name="theme-color" content="#dce8df">
+    <title>Serena — Experiencia de relajación inmersiva</title>
+    <link rel="icon" type="image/svg+xml" href="TemplateData/favicon.svg">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container">
+      <div id="unity-canvas-container">
+        <canvas id="unity-canvas" tabindex="-1"></canvas>
+      </div>
+
+      <div id="serena-loading-screen" aria-live="polite">
+        <div class="serena-card">
+          <div class="serena-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="52" height="52">
+              <circle cx="32" cy="32" r="28" fill="none" stroke="#4f7e67" stroke-opacity="0.22" stroke-width="1.5"/>
+              <circle cx="32" cy="32" r="20" fill="none" stroke="#4f7e67" stroke-opacity="0.34" stroke-width="1.2"/>
+              <path d="M32 15 C41 21, 44 31, 32 46 C20 31, 23 21, 32 15 Z" fill="#4f7e67" fill-opacity="0.88"/>
+              <path d="M32 21 L32 44" stroke="#f2f6f2" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.78"/>
+            </svg>
+          </div>
+
+          <h1 class="serena-title">Serena</h1>
+          <p class="serena-subtitle">Experiencia de relajación inmersiva</p>
+
+          <div class="serena-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="serena-progress-track">
+            <div class="serena-progress-fill" id="serena-progress-fill"></div>
+          </div>
+
+          <div class="serena-status-row">
+            <span id="serena-status-text">Preparando tu experiencia…</span>
+            <span id="serena-progress-percent">0%</span>
+          </div>
+        </div>
+
+        <svg class="serena-horizon" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,150 C260,92 520,185 820,132 C1080,86 1280,140 1440,118 L1440,260 L0,260 Z" fill="#9ab7a5" fill-opacity="0.30"/>
+          <path d="M0,188 C320,145 620,218 960,168 C1180,136 1330,175 1440,162 L1440,260 L0,260 Z" fill="#6f967f" fill-opacity="0.34"/>
+          <path d="M0,218 C360,192 760,242 1140,204 C1290,190 1380,205 1440,198 L1440,260 L0,260 Z" fill="#4d735e" fill-opacity="0.36"/>
+        </svg>
+      </div>
+
+      <div id="unity-warning" role="alert"></div>
+
+      <button id="entervr" type="button" aria-label="Entrar en realidad virtual" hidden>
+        Entrar en VR
+      </button>
+    </div>
+
+    <script>
+      (function () {
+        var buildUrl = "Build";
+        var loaderUrl = buildUrl + "/docs.loader.js";
+        var config = {
+          dataUrl: buildUrl + "/docs.data",
+          frameworkUrl: buildUrl + "/docs.framework.js",
+          codeUrl: buildUrl + "/docs.wasm",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "DefaultCompany",
+          productName: "Serena",
+          productVersion: "0.1.0",
+          showBanner: unityShowBanner
+        };
+
+        var canvas = document.querySelector("#unity-canvas");
+        var loadingScreen = document.querySelector("#serena-loading-screen");
+        var progressTrack = document.querySelector("#serena-progress-track");
+        var progressFill = document.querySelector("#serena-progress-fill");
+        var progressPercent = document.querySelector("#serena-progress-percent");
+        var statusText = document.querySelector("#serena-status-text");
+        var warningBanner = document.querySelector("#unity-warning");
+        var enterVRButton = document.querySelector("#entervr");
+
+        var unityInstance = null;
+        var isVRSupported = false;
+        var isInVR = false;
+
+        function unityShowBanner(msg, type) {
+          var div = document.createElement("div");
+          div.textContent = msg;
+          div.className = "unity-banner " + (type === "error" ? "unity-banner-error" : "unity-banner-warn");
+          warningBanner.appendChild(div);
+          if (type !== "error") {
+            setTimeout(function () {
+              if (div.parentNode === warningBanner) {
+                warningBanner.removeChild(div);
+              }
+            }, 6000);
+          }
+        }
+
+        function updateEnterVRButton() {
+          var shouldShow = Boolean(unityInstance && isVRSupported && !isInVR);
+          enterVRButton.hidden = !shouldShow;
+          enterVRButton.disabled = !shouldShow;
+        }
+
+        function hideLoadingScreenSmoothly() {
+          progressFill.style.width = "100%";
+          progressPercent.textContent = "100%";
+          progressTrack.setAttribute("aria-valuenow", "100");
+          loadingScreen.classList.add("is-hidden");
+          setTimeout(function () {
+            loadingScreen.style.display = "none";
+          }, 680);
+        }
+
+        // Check WebXR immersive-vr availability in addition to De-Panther's event.
+        if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
+          navigator.xr.isSessionSupported("immersive-vr").then(function (supported) {
+            isVRSupported = Boolean(supported);
+            updateEnterVRButton();
+          }).catch(function () {
+            isVRSupported = false;
+            updateEnterVRButton();
+          });
+        }
+
+        document.addEventListener("onVRSupportedCheck", function (event) {
+          isVRSupported = Boolean(event && event.detail && event.detail.supported);
+          updateEnterVRButton();
+        }, false);
+
+        document.addEventListener("onXRStateChange", function (event) {
+          isInVR = Boolean(event && event.detail && event.detail.isInVR);
+          updateEnterVRButton();
+        }, false);
+
+        enterVRButton.addEventListener("click", function () {
+          if (!unityInstance || !unityInstance.Module || !unityInstance.Module.WebXR) {
+            return;
+          }
+          // Must run synchronously inside a DOM user gesture for Meta Quest Browser WebXR security.
+          unityInstance.Module.WebXR.toggleVR();
+        }, false);
+
+        // Read-only state and helper bridge for automated verification.
+        window.__serenaWebXR = {
+          getState: function () {
+            return {
+              unityReady: Boolean(unityInstance),
+              isVRSupported: isVRSupported,
+              isInVR: isInVR,
+              enterVRVisible: !enterVRButton.hidden,
+              loadingVisible: loadingScreen.style.display !== "none"
+            };
+          }
+        };
+
+        var script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = function () {
+          createUnityInstance(canvas, config, function (progress) {
+            var pct = Math.max(0, Math.min(100, Math.round(100 * progress)));
+            progressFill.style.width = pct + "%";
+            progressPercent.textContent = pct + "%";
+            progressTrack.setAttribute("aria-valuenow", String(pct));
+          }).then(function (instance) {
+            unityInstance = instance;
+            hideLoadingScreenSmoothly();
+            updateEnterVRButton();
+          }).catch(function (message) {
+            statusText.textContent = "No fue posible iniciar la experiencia en este navegador.";
+            unityShowBanner(String(message), "error");
+          });
+        };
+        script.onerror = function () {
+          statusText.textContent = "No se pudo cargar la aplicación. Intentá recargar la página.";
+          unityShowBanner("No se pudo cargar el cargador web (" + loaderUrl + ").", "error");
+        };
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>

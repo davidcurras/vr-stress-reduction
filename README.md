@@ -1,185 +1,197 @@
-# VR Stress Reduction
+# Serena — Experiencia de relajación inmersiva
 
-Base tecnológica en Unity para la investigación doctoral en la **Universidad Abierta Interamericana (UAI)** enfocada en evaluar:
+**Serena** es una aplicación de realidad virtual (VR) y web inmersiva (WebXR) desarrollada en **Unity `6000.7.1f1`** como base tecnológica para la investigación doctoral en la **Universidad Abierta Interamericana (UAI)**:
 
-> **¿La incorporación de feedback háptico mejora la efectividad de una intervención inmersiva de realidad virtual destinada a la relajación y reducción del estrés?**
+> *¿La incorporación de feedback háptico mejora la efectividad de una intervención inmersiva de realidad virtual destinada a la relajación y reducción del estrés?*
 
-El objetivo a mediano plazo es soportar experimentos controlados, medibles y reproducibles en **Meta Quest 3**, incorporando progresivamente **WebXR** (para demostración/acceso web) y dispositivos hápticos corporales (como **bHaptics** y **OWO**), además de sincronización con registros fisiológicos externos.
-
----
-
-## Estado actual del proyecto
-
-El repositorio se encuentra en fase **Pre-Alpha (prototipo técnico estabilizado en Unity `6000.7.1f1`)**, con compilación limpia, pruebas funcionales de núcleo verificadas y **build WebGL local operativo** en navegador.
-
-**Implementado y verificado actualmente:**
-- Migración completa a **Unity `6000.7.1f1`** con compilación C# libre de errores y advertencias.
-- Flujo de dos escenas (`Scene_0_Calibracion` → `Scene_1_BosqueVR`) validado en Editor y en build WebGL local.
-- Orquestación secuencial de sesión de 5 minutos por defecto (`60 s` adaptación → `180 s` respiración guiada → `60 s` relajación libre) en `SessionManager`, sincronizada mediante reloj en tiempo real (`WaitForSecondsRealtime`).
-- Guía visual de respiración lenta a `0.1 Hz` (ciclo cosenoidal de `10 s`) en `BreathingController`, basada en tiempo real monotónico y con transición de cierre sin saltos de escala.
-- Registro de eventos experimentales a CSV en `DataLogger` con:
-  - Formato decimal invariante (`CultureInfo.InvariantCulture`).
-  - Escapado RFC 4180 y sanitización multiplataforma de nombres de archivo.
-  - Guardado al pausar la aplicación (`OnApplicationPause`) y bandera de datos pendientes para evitar sobrescrituras redundantes.
-  - Registro automático de fases respiratorias (`BreathPhase`: `Inhale` / `Exhale`) suscrito desde `SessionManager`.
-- Entorno preliminar *graybox* de bosque (`Plane` + 16 instancias de `Tree.prefab`) con `Mobile_RPAsset` ajustado para VR móvil y WebGL (`MSAA 4x`, `HDR Off`, `RenderScale 1.0`).
-- Alternancia de cámara VR / No-VR en `WebCameraFallback` (asegurando tag `MainCamera` en modo fallback).
-- OpenXR Android con `Meta Quest Support`, `Oculus Touch`, `Meta Quest Touch Plus` y `Foveated Rendering` habilitados.
-- Telemetría de Unity Analytics desactivada (`submitAnalytics: 0`) y dependencias sin uso depuradas.
-
-**Pendiente para etapas posteriores (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)):**
-- Interacción VR operativa en `Scene_0_Calibracion` (migración a `XROrigin` + `XR Interaction Toolkit` + UI en World Space).
-- Revisión de postura/altura en `XRRig` (`Scene_0` y `Scene_1`) y calibración real previa a la sesión.
-- Clips de audio, asignación de `AudioSource` en escena y espacialización binaural HRTF.
-- Cierre visual *fade-to-black* estereoscópico.
-- Gestión en runtime de participantes, condiciones y protocolos configurables sin recompilar.
-- Integración WebXR, backends hápticos (Quest Touch Plus, bHaptics, OWO) y sincronización con sensores fisiológicos externos.
+Esta rama (`experiment/forest-assets`) incorpora la identidad visual **Serena**, una nueva pantalla de carga web y **seis escenarios naturales editables** (3 bosques estilizados y 3 paisajes low-poly) con un menú temporal de evaluación artística compatible con **computadora (Web Desktop)** y **Meta Quest 3 (WebXR)**, preservando intactas las escenas experimentales originales (`Scene_0_Calibracion` y `Scene_1_BosqueVR`), el protocolo y el registro CSV.
 
 ---
 
-## Arquitectura actual
+## 1. Requisitos y cómo abrir el proyecto
 
-```mermaid
-flowchart LR
-    subgraph Scene0["Scene_0_Calibracion.unity"]
-        BTN["UI Button 'Comenzar'"] --> CAL["CalibrationStart"]
-        FB0["WebCameraFallback"] -.-> XR0["XRRig"]
-    end
-
-    CAL -->|"LoadScene('Scene_1_BosqueVR')"| Scene1
-
-    subgraph Scene1["Scene_1_BosqueVR.unity"]
-        SM["SessionManager<br/>(60s -> 180s -> 60s, Realtime)"]
-        BC["BreathingController<br/>(Esfera 0.1 Hz, Realtime)"]
-        AM["AudioManager<br/>(Pendiente de AudioSources/clips)"]
-        DL["DataLogger<br/>(CSV UTF-8 + OnApplicationPause)"]
-        FB1["WebCameraFallback"] -.-> XR1["XRRig"]
-
-        SM -->|"Begin/End"| BC
-        BC -->|"OnBreathPhaseChanged"| SM
-        SM -->|"Start/FadeOut"| AM
-        SM -->|"StageStart / BreathPhase / SessionCompleted"| DL
-    end
-```
-
-### Componentes principales (`Assets/_Project/Scripts/`)
-- **`SessionManager.cs`:** Orquesta las etapas (`Idle`, `Adaptation`, `GuidedBreathing`, `FreeRelaxation`, `Completed`) con `WaitForSecondsRealtime`, coordina `AudioManager` y `BreathingController`, suscribe `OnBreathPhaseChanged` para registrar fases en `DataLogger` y emite `OnStateChanged`.
-- **`BreathingController.cs`:** Anima la escala de `breathingGuideTransform` con curva cosenoidal de `cycleDurationSeconds` (`10 s` = `0.1 Hz`) derivada de `Time.realtimeSinceStartup`, emite `OnBreathPhaseChanged` y cierra con *fade* desde la última escala alcanzada.
-- **`AudioManager.cs`:** Gestiona inicio y *fade-out* de `ambientLoopSource` y `spatialBirdsSource`, emitiendo advertencias explícitas si falta asignar fuentes o clips en la escena.
-- **`DataLogger.cs`:** Registra eventos en memoria con `CultureInfo.InvariantCulture` y escapado RFC 4180, sanitiza nombres de archivo para compatibilidad Windows/macOS/Android y vuelca el CSV en `Application.persistentDataPath` al completar, pausar (`OnApplicationPause`) o cerrar.
-- **`CalibrationStart.cs`:** Carga `Scene_1_BosqueVR` desde el botón de inicio en `Scene_0_Calibracion`.
-- **`WebCameraFallback.cs`:** Alterna entre `xrOriginObject` y `fallbackCamera` según `XRSettings.isDeviceActive`, asegurando el tag `MainCamera` en modo fallback.
-
----
-
-## Tecnologías y dependencias
-
-- **Motor:** Unity `6000.7.1f1 (d6f3d73be958)` (Unity 6.7).
-- **Render Pipeline:** Universal Render Pipeline (`com.unity.render-pipelines.universal` `17.7.0`).
-- **XR:**
-  - `com.unity.xr.management` `6.0.0`
-  - `com.unity.xr.openxr` `1.19.0` (Android: *Meta Quest Support*, *Oculus Touch*, *Meta Quest Touch Plus* y *Foveated Rendering* activos)
-  - `com.unity.xr.legacyinputhelpers` `6.0.0` (dependencia transitiva usada actualmente por `CameraOffset` y `TrackedPoseDriver`)
-- **Entrada y UI:** `com.unity.inputsystem` `6.7.0` (*New Input System* únicamente), `com.unity.ugui` `2.7.0` (incluye TextMeshPro).
-- **Utilidades y testing:** `com.unity.timeline` `6.7.0`, `com.unity.test-framework` `1.9.0`, `com.unity.ide.rider` `3.1.2`, `com.unity.ide.visualstudio` `2.0.29`.
-- **Android / Meta Quest 3 (configuración actual):** IL2CPP, ARM64, Vulkan prioritario (OpenGL ES 3 fallback), Linear Color Space, Single Pass Instanced, URP Mobile con MSAA 4x / HDR Off / RenderScale 1.0.
-
----
-
-## Estructura de archivos
-
-```text
-.
-├── .gitattributes                 # Reglas de Unity YAML y Git LFS
-├── .gitignore                     # Reglas de exclusión de Unity, SO e IDE
-├── KNOWN_ISSUES.md                # Registro actualizado de problemas pendientes
-├── README.md                      # Documentación del proyecto
-├── Assets/
-│   ├── _Project/
-│   │   ├── Audio/                 # Carpeta reservada para clips ambientales (.gitkeep)
-│   │   ├── Materials/             # Grass.mat, TreeLeaves.mat, TreeTrunk.mat
-│   │   ├── Prefabs/               # Tree.prefab
-│   │   ├── Scenes/
-│   │   │   ├── Scene_0_Calibracion.unity
-│   │   │   └── Scene_1_BosqueVR.unity
-│   │   └── Scripts/               # Los 6 scripts C# activos del proyecto
-│   ├── Settings/                  # Perfiles URP (Mobile / PC) y Volume Profiles
-│   ├── TextMesh Pro/              # Recursos esenciales de TMP (fuentes/sprites en LFS)
-│   └── XR/                        # Configuración de XR Plug-in Management y OpenXR
-├── Packages/
-│   ├── manifest.json
-│   └── packages-lock.json
-└── ProjectSettings/               # Configuración de Unity, Android, Graphics y Quality
-```
-
----
-
-## Instalación y requisitos previos
-
-1. **Git y Git LFS:**
-   Algunos binarios (`LiberationSans.ttf`, `EmojiOne.png`) están rastreados con Git LFS. Antes de abrir el proyecto:
+1. **Instalar Git y Git LFS** (necesario para fuentes/sprites de TextMeshPro):
    ```bash
    git lfs install
    git lfs pull
    ```
+2. **Instalar Unity Hub y Unity `6000.7.1f1`** (versión exacta en `ProjectSettings/ProjectVersion.txt`) con los módulos:
+   - **Web Build Support (`WebGLSupport`)** — obligatorio para compilar la versión web / GitHub Pages.
+   - **Android Build Support** (OpenJDK, SDK y NDK) — necesario más adelante para compilar APKs nativos hacia Meta Quest 3.
+3. **Abrir el proyecto**: en Unity Hub, seleccionar **Add > Add project from disk** y elegir la carpeta que contiene `Assets/`, `Packages/` y `ProjectSettings/`.
 
-2. **Unity Hub y Unity Editor `6000.7.1f1`:**
-   Instalá la versión exacta indicada en `ProjectSettings/ProjectVersion.txt` con los módulos según el objetivo:
-   - **Web Build Support (`WebGLSupport`):** requerido para compilar y probar el build WebGL local.
-   - **Android Build Support (OpenJDK, Android SDK & NDK Tools):** requerido para compilar APKs hacia Meta Quest 3.
-
----
-
-## Ejecución y pruebas
-
-### En Unity Editor (macOS o Windows)
-1. Abrir el directorio raíz del proyecto Unity en **Unity Hub** (*Add > Add project from disk*).
-2. Abrir `Assets/_Project/Scenes/Scene_0_Calibracion.unity` y pulsar **Play**.
-3. Sin visor XR conectado, `WebCameraFallback` activará la cámara de respaldo. Hacer clic en **"Comenzar"** para cargar `Scene_1_BosqueVR`.
-4. En `Scene_1_BosqueVR`, la sesión inicia automáticamente (`autoStartOnPlay = true`) y genera el archivo CSV al finalizar, pausar o detener Play Mode (ver ruta en la consola bajo `[DataLogger] Guardado en: ...`).
-
-### Build WebGL local y prueba en navegador
-1. En Unity: **File > Build Profiles** → seleccionar **Web** → **Switch Platform** → **Build** (por ejemplo hacia `Builds/WebGL`, ya excluido en `.gitignore`).
-2. Debido a que Unity comprime los artefactos WebGL en **Brotli (`.br`)**, serví la carpeta `Builds/WebGL` mediante un servidor HTTP local que envíe `Content-Encoding: br` (o usá **Build and Run** desde Unity Editor) y abrí la URL local en el navegador.
-
-### Compilación para Meta Quest 3 (Android)
-1. Verificar que el módulo **Android Build Support** esté instalado en Unity `6000.7.1f1`.
-2. Activar Modo Desarrollador en Meta Quest 3 y conectar por USB-C (`adb devices`).
-3. En Unity: **File > Build Profiles** → **Android** → **Switch Platform** → **Build and Run**.
-   > **Nota:** Antes de pruebas reales con usuarios en Quest 3, es necesario resolver la UI World Space / XRI en `Scene_0_Calibracion` y la calibración de altura en `XRRig` (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-4. Para extraer los CSV generados en el visor:
-   ```bash
-   adb pull /sdcard/Android/data/com.UnityTechnologies.com.unity.template.urpblank/files/ ./logs_quest/
-   ```
-
-### Notas multiplataforma
-- **macOS:** Soporta desarrollo, pruebas en fallback, builds WebGL y compilación de APKs Android (con el módulo Android instalado); no soporta Meta Quest Link (PCVR).
-- **Windows:** Además permite pruebas con PCVR/Link; para builds Standalone Windows con OpenXR activo se requiere habilitar al menos un perfil de interacción Standalone (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-- **Web Desktop (WebGL):** Funcional para previsualización del flujo `Scene_0` → `Scene_1`; aún no cuenta con control de rotación de cámara, audio ni descarga directa del CSV desde navegador.
+> **Convención de idioma del proyecto:** todo el código fuente propio (clases, métodos, variables, comentarios y logs) está escrito en **inglés**, mientras que toda la interfaz visible para el participante está en **español neutro**.
 
 ---
 
-## Esquema de datos CSV (`DataLogger`)
+## 2. Cómo está organizado el proyecto
 
-Cada sesión genera un archivo UTF-8 con el siguiente esquema de 4 columnas:
-
-```csv
-ElapsedSeconds,UtcIsoTime,EventName,Details
-0.000,2026-12-24T00:00:00.0000000Z,SessionInitialized,Participant=P001;Group=AulaA_VR
-0.015,2026-12-24T00:00:00.0150000Z,StageStart,Adaptation_60s
-60.020,2026-12-24T00:01:00.0200000Z,StageStart,GuidedBreathing_180s_0.1Hz
-60.021,2026-12-24T00:01:00.0210000Z,BreathPhase,Inhale
-65.022,2026-12-24T00:01:05.0220000Z,BreathPhase,Exhale
-240.025,2026-12-24T00:04:00.0250000Z,StageStart,FreeRelaxation_60s
-300.030,2026-12-24T00:05:00.0300000Z,SessionCompleted,TotalDigitalDuration_300s
+```text
+.
+├── docs/                                  # Build WebGL/WebXR listo para GitHub Pages (incluye .nojekyll)
+├── ArtEvaluation/                         # Capturas y documentación de la exploración artística
+├── Assets/
+│   ├── _Project/                          # Base experimental original de Jeremías (intacta)
+│   │   ├── Scenes/
+│   │   │   ├── Scene_0_Calibracion.unity  # Escena original de inicio/calibración
+│   │   │   └── Scene_1_BosqueVR.unity     # Escena original con protocolo 60s / 180s / 60s + CSV
+│   │   ├── Scripts/                       # SessionManager, BreathingController, AudioManager, DataLogger, WebXR
+│   │   ├── Editor/                        # Comando 1 clic: Project > Build Web for GitHub Pages
+│   │   ├── Materials/ y Prefabs/          # Recursos originales del prototipo
+│   │   └── Audio/                         # Carpeta reservada para clips del experimento formal
+│   ├── _ArtExploration/                   # Escenarios Serena y menú temporal de evaluación artística
+│   │   ├── Scenes/
+│   │   │   ├── ArtEval_Menu.unity         # Menú principal de Serena (6 escenarios)
+│   │   │   ├── ArtEval_C1.unity           # C1 — Bosque frondoso pictórico
+│   │   │   ├── ArtEval_C2.unity           # C2 — Claro natural cálido
+│   │   │   ├── ArtEval_C3.unity           # C3 — Paisaje estilizado suave
+│   │   │   ├── ArtEval_A1.unity           # A1 — Claro de bosque luminoso
+│   │   │   ├── ArtEval_A2.unity           # A2 — Bosque entre colinas y vegetación
+│   │   │   └── ArtEval_A3.unity           # A3 — Jardín natural minimalista
+│   │   ├── Scripts/Runtime/               # ArtEvalAppController, ArtEvalBreathingOrb, ArtEvalDesktopLook
+│   │   ├── ArtEvalScenarioCatalog.asset   # Catálogo de los 6 escenarios mostrados en el menú
+│   │   ├── Materials/                     # Materiales URP compartidos (terreno, vegetación, skyboxes, esfera)
+│   │   ├── GeneratedMeshes/               # Mallas de terreno de cada escenario (A1–A3, C1–C3)
+│   │   ├── Thumbnails/                    # Miniaturas 16:9 usadas en el menú principal
+│   │   └── ImportedAssets/                # Packs 3D, skyboxes y audio ambiental (100 % CC0)
+│   ├── WebGLTemplates/Serena/             # Pantalla de carga web, favicon y botón "Entrar en VR"
+│   ├── Settings/                          # Perfiles URP (Mobile / PC) y Volume Profiles
+│   └── XR/                                # Configuración de OpenXR y WebXR
+├── Packages/manifest.json                 # Dependencias (URP 17.7, OpenXR 1.19, WebXR Export 0.25.0)
+├── ProjectSettings/                       # Product Name = "Serena", plantilla WebGL = PROJECT:Serena
+├── KNOWN_ISSUES.md                        # Problemas técnicos y tareas pendientes
+└── README.md                              # Esta guía
 ```
 
-- `ElapsedSeconds`: segundos desde la inicialización de `DataLogger` (`Time.realtimeSinceStartup`), siempre con punto decimal (`CultureInfo.InvariantCulture`).
-- `UtcIsoTime`: marca temporal UTC en formato ISO 8601 (`"o"`).
-- `EventName` y `Details`: escapados según RFC 4180 con normalización de saltos de línea.
+---
+
+## 3. Cómo editar los escenarios
+
+Todos los escenarios (`ArtEval_C1.unity` a `ArtEval_C3.unity` y `ArtEval_A1.unity` a `ArtEval_A3.unity`) son **escenas Unity convencionales**, completamente independientes de scripts generadores. Para editar cualquiera:
+
+1. Abrir la escena en `Assets/_ArtExploration/Scenes/`.
+2. En la jerarquía encontrarás objetos estándar directamente editables:
+   - `Environment` (terreno, árboles, arbustos, rocas, flores y pasto).
+   - `Directional Light` (iluminación principal del escenario).
+   - `BreathingOrb` (esfera respiratoria translúcida a `0.1 Hz`, ciclo de `10 s`).
+   - `AmbientAudio` (pista ambiental de bosque en bucle).
+   - `WebXRCameraSet` (posición sentada fija en el centro del claro; **no mover su altura ni añadir locomoción** para mantener comparabilidad entre escenarios).
+3. Guardar la escena (`Cmd+S` / `Ctrl+S`).
+
+### Cómo modificar materiales, vegetación e iluminación
+
+- **Vegetación:** selecciona cualquier árbol, arbusto o roca en la escena para moverlo, rotarlo, escalarlo o duplicarlo (`Cmd+D` / `Ctrl+D`), o arrastra nuevos modelos desde `Assets/_ArtExploration/ImportedAssets/`.
+  - *Consejo de rendimiento VR:* los árboles lejanos (`> 28 m` del centro) y la flora pequeña del suelo tienen `Cast Shadows = Off` para reducir el costo de sombras en Quest 3; conserva esa práctica al agregar elementos distantes.
+- **Materiales:** se encuentran en `Assets/_ArtExploration/Materials/`. Son materiales compartidos (`URP/Lit` con `Enable GPU Instancing` activado) para reducir *draw calls*. Si editas el color o suavidad de un material, se actualizará de forma coherente en todos los objetos que lo utilicen.
+  - *Importante en Unity `6000.7.1f1`:* utiliza el shader `Universal Render Pipeline/Lit` (evita `URP/Simple Lit` con GPU Instancing sobre varios materiales texturizados).
+- **Iluminación y cielo (Skybox):**
+  - Selecciona `Directional Light` en la escena para ajustar ángulo, color o intensidad de la luz solar.
+  - Abre **Window > Rendering > Lighting > Environment** para cambiar el **Skybox Material** (disponibles en `Assets/_ArtExploration/Materials/Skyboxes/`), la luz ambiental (*Environment Lighting*) o el color/densidad de la niebla (*Fog*).
 
 ---
 
-## Limitaciones conocidas
+## 4. Cómo funciona el menú temporal de Serena
 
-Consultá el registro actualizado y priorizado en [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Aunque la base en Unity `6000.7.1f1` y el build WebGL compilan y corren limpiamente, el proyecto **aún no está listo para ensayos piloto en Meta Quest 3 ni para recolección científica definitiva** hasta completar la interacción VR en `Scene_0_Calibracion`, la calibración de altura de `XRRig`, el audio/fade estereoscópico y la gestión configurable de participantes/protocolos.
+El menú principal (`ArtEval_Menu.unity`) es una herramienta temporal para comparar los 6 escenarios antes de elegir el definitivo para el experimento formal:
+
+- **Agrupación:** muestra primero los candidatos principales (**Bosques naturales estilizados**: `C1`, `C2`, `C3`) y debajo las alternativas secundarias (**Paisajes low-poly**: `A1`, `A2`, `A3`).
+- **Configuración:** el listado, los nombres visibles y las miniaturas se controlan desde `Assets/_ArtExploration/ArtEvalScenarioCatalog.asset` y el script `ArtEvalAppController.cs`.
+- **Durante la observación:** la interfaz permanece oculta para no distraer al usuario.
+  - **En computadora (Desktop):** arrastra con el mouse o usa las flechas/`WASD` para mirar alrededor; haz clic en el botón discreto **Menú** (esquina superior izquierda) o presiona **`M` / `Esc`** para abrir las opciones.
+  - **En VR (Meta Quest 3):** presiona el botón **B / Y**, **Grip** o el clic del **Thumbstick** en los mandos, o mira hacia abajo (`-28°`) y apunta al botón discreto **Menú**.
+- **Opciones del menú dentro de un escenario:** cambiar directamente a cualquiera de los 6 escenarios (`C1–C3`, `A1–A3`), avanzar/retroceder (`Anterior` / `Siguiente`), mostrar u ocultar la esfera respiratoria (`Esfera: Visible / Oculta`), activar o silenciar el sonido (`Audio: Activo / Silencio`), **Volver al menú** o **Salir de VR** (cuando estás en sesión inmersiva).
+
+> **Separación con el experimento formal:** este menú no guarda registros de participantes ni altera `Scene_0_Calibracion`, `Scene_1_BosqueVR` ni `DataLogger.cs`. Una vez elegido el escenario definitivo, se integrará en el flujo experimental formal.
+
+---
+
+## 5. Cómo probar en computadora (Desktop) y en VR (Meta Quest 3)
+
+### Prueba rápida en Unity Editor (macOS o Windows)
+1. Abrir `Assets/_ArtExploration/Scenes/ArtEval_Menu.unity` y pulsar **Play**.
+2. Hacer clic en cualquier escenario para probar la vista sentada, el audio, la esfera respiratoria y el menú.
+3. Para probar el prototipo experimental original con registro CSV, abrir `Assets/_Project/Scenes/Scene_0_Calibracion.unity` y pulsar **Play** (ver ruta del archivo generado en la consola bajo `[DataLogger]`).
+
+### Prueba del build WebGL en computadora (local)
+1. Genera el build en `docs/` (ver sección 6).
+2. Inicia un servidor HTTP simple desde la raíz del repositorio:
+   ```bash
+   python3 -m http.server 8080 --directory docs
+   ```
+3. Abre `http://localhost:8080/` en Chrome, Edge, Safari o Firefox.
+
+### Prueba en Meta Quest 3 (WebXR)
+WebXR exige **HTTPS** (salvo en `localhost`). Existen dos opciones recomendadas:
+- **Opción A — GitHub Pages (recomendada):** publica `docs/` en GitHub Pages (ver sección 7) y abre la URL HTTPS directamente desde **Meta Quest Browser**:
+  `https://davidcurras.github.io/vr-stress-reduction/`
+  Al cargar el menú aparecerá el botón **Entrar en VR** en la esquina inferior derecha.
+- **Opción B — Prueba local por túnel HTTPS (sin publicar):** con el servidor local corriendo en el puerto `8080`, expone temporalmente un enlace HTTPS desde tu laptop (por ejemplo con `cloudflared tunnel --url http://localhost:8080` o `ngrok http 8080`) y abre la URL `https://...` generada en Meta Quest Browser.
+
+---
+
+## 6. Cómo generar el build web (1 clic)
+
+El editor incluye un comando propio que configura automáticamente el orden de escenas, la plantilla `PROJECT:Serena`, WebGL sin compresión (compatible con GitHub Pages), las rutas relativas y el archivo vacío `docs/.nojekyll`:
+
+1. En Unity Editor, ir al menú superior: **`Project > Build Web for GitHub Pages`**.
+2. Esperar a que finalice la compilación (el resultado se genera directamente en la carpeta `docs/` de la raíz del repositorio).
+3. Verificar en la consola que el build finalizó sin errores y que ningún archivo en `docs/` supera los `100 MB`.
+
+> **Nota para GitHub Desktop / Git:** la regla `docs/** -filter -diff -merge` en `.gitattributes` garantiza que los archivos compilados en `docs/` se suban directamente como archivos normales (no como punteros de Git LFS) y no sean ignorados por `.gitignore`.
+
+---
+
+## 7. Cómo publicar manualmente en GitHub Pages
+
+El flujo de publicación es 100 % manual (sin CI/CD ni GitHub Actions) y compatible con **GitHub Desktop**:
+
+1. Editar el proyecto en Unity y probar los cambios en Play Mode.
+2. Ejecutar **`Project > Build Web for GitHub Pages`** para actualizar `docs/`.
+3. Abrir **GitHub Desktop**, revisar los cambios en el código fuente y en `docs/`, escribir un mensaje de commit y hacer **Commit**.
+4. Hacer **Push origin**.
+5. Abrir `https://davidcurras.github.io/vr-stress-reduction/` tras 1–2 minutos (recargar con caché limpia si fuera necesario).
+
+### Publicar temporalmente la rama de evaluación (`experiment/forest-assets`) sin modificar `main`
+
+Si GitHub Pages está configurado actualmente para publicar desde `main /docs` y quieres evaluar Serena en Quest 3 sin mezclar esta rama con `main`:
+
+1. Sube la rama `experiment/forest-assets` a GitHub (`Push` desde GitHub Desktop).
+2. En el repositorio de GitHub, ir a **Settings > Pages**.
+3. En **Build and deployment > Branch**, cambiar la rama de `main` a **`experiment/forest-assets`**, mantener la carpeta en **`/docs`** y hacer clic en **Save**.
+4. Esperar 1–2 minutos y abrir `https://davidcurras.github.io/vr-stress-reduction/` desde computadora o Meta Quest 3 Browser.
+5. **Para restaurar la versión anterior:** volver a **Settings > Pages**, seleccionar nuevamente **`main`** con carpeta **`/docs`** y hacer clic en **Save**.
+
+---
+
+## 8. Tecnologías, recursos externos y licencias
+
+### Motor y paquetes principales (`Packages/manifest.json`)
+- **Unity `6000.7.1f1`** (URP `17.7.0`, Input System `6.7.0`, UGUI / TextMeshPro `2.7.0`).
+- **XR:** `com.unity.xr.management` `6.0.0`, `com.unity.xr.openxr` `1.19.0`, **`com.de-panther.webxr` `0.25.0`** (vía OpenUPM, licencia MIT).
+
+### Recursos externos incorporados en `Assets/_ArtExploration/ImportedAssets/`
+
+Todos los modelos 3D, skyboxes y pistas de audio incluidos en el proyecto están verificados bajo licencia **CC0 1.0 Universal** (dominio público: permiten uso, modificación y redistribución pública en GitHub sin atribución obligatoria):
+
+| Recurso / Paquete | Autor | Escenarios | Licencia | Fuente |
+| :--- | :--- | :---: | :--- | :--- |
+| **Stylized Nature MegaKit [Standard]** | Quaternius (Tomás Laulhé) | C1, C2, C3 | CC0 1.0 Universal | `https://quaternius.com/` |
+| **Ultimate Stylized Nature Pack** | Quaternius (Tomás Laulhé) | C1, C2, C3 | CC0 1.0 Universal | `https://quaternius.com/` |
+| **Ultimate Nature Pack** | Quaternius (Tomás Laulhé) | A2, A3 | CC0 1.0 Universal | `https://quaternius.com/` |
+| **KayKit Forest Nature Pack 1.0 (Free)** | Kay Lousberg (KayKit) | A1, A2, A3 | CC0 1.0 Universal | `https://kaylousberg.itch.io/` |
+| **Kenney Nature Kit (v2.1)** | Kenney | A1, A2, A3 | CC0 1.0 Universal | `https://kenney.nl/assets/nature-kit` |
+| **Low-Poly Forest Kit 1.0** | Toolbench | A1, A2, A3 | CC0 1.0 Universal | `https://toolbenchdev.com/gamedev/cc0-game-assets/` |
+| **Low Poly Tree Sampler v1.0** | MistyStormRain | A2 | CC0 1.0 Universal | `https://mistystormrain.itch.io/` |
+| **Soft Skies — CC0 Skyboxes (2K)** | Sheetwise Studio | Menú, C1–C3, A1–A3 | CC0 1.0 Universal | `https://sheetwise-studio.itch.io/` |
+| **Ambiance Natural Forest Birds Wind Loop (`570492`)** | Nox_Sound (Freesound) | C1–C3, A1–A3 | CC0 1.0 Universal | `https://freesound.org/s/570492/` |
+| **Forest Birds Ambient Seamless Loop (`723913`)** | Magnesus (Freesound) | Disponible en `Audio/` | CC0 1.0 Universal | `https://freesound.org/s/723913/` |
+
+---
+
+## 9. Nota sobre datos experimentales (`DataLogger`)
+
+Las escenas originales (`Scene_0_Calibracion` y `Scene_1_BosqueVR`) conservan exactamente el protocolo de 5 minutos (`60 s` adaptación → `180 s` respiración guiada a `0.1 Hz` → `60 s` relajación libre) y el formato CSV de 4 columnas (`ElapsedSeconds,UtcIsoTime,EventName,Details`) con formato decimal invariante (`CultureInfo.InvariantCulture`).
+
+> **Nota importante:** al actualizar el `Product Name` de Unity de `Tesis` a `Serena`, la carpeta local donde Unity guarda `Application.persistentDataPath` en escritorio/Android pasa a terminar en `Serena` en lugar de `Tesis`.
+
+Para consultar las tareas técnicas pendientes antes de los pilotos formales en Meta Quest 3, revisa [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
